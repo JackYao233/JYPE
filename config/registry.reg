@@ -1,0 +1,65 @@
+Windows Registry Editor Version 5.00
+
+; PE 的可写缓存（MB）。工具会往 X: 写临时文件，默认的 32 MB 不够用
+[HKEY_LOCAL_MACHINE\SYSTEM\ControlSet001\Services\FBWF]
+"WinPECacheThreshold"=dword:00000400
+
+[HKEY_LOCAL_MACHINE\SYSTEM\ControlSet001\Control\ComputerName\ComputerName]
+"ComputerName"="JYPE"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\ControlSet001\Services\Tcpip\Parameters]
+"Hostname"="JYPE"
+"NV Hostname"="JYPE"
+
+; 长路径，复制深层目录时不报错
+[HKEY_LOCAL_MACHINE\SYSTEM\ControlSet001\Control\FileSystem]
+"LongPathsEnabled"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\WinPE]
+"CustomBackground"=expand:"%SystemRoot%\\Web\\Wallpaper\\Windows\\img0.jpg"
+
+; 文件关联
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\.txt]
+@="txtfile"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\.log]
+@="txtfile"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\.ini]
+@="txtfile"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\.inf]
+@="txtfile"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\.xml]
+@="txtfile"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\txtfile\DefaultIcon]
+@=expand:"%SystemRoot%\\system32\\imageres.dll,-102"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\txtfile\shell\open\command]
+@=expand:"%SystemRoot%\\system32\\NOTEPAD.EXE %1"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\JYPE.7z]
+@="7-Zip"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\JYPE.7z\shell\open\command]
+@="\"X:\\Tools\\7-Zip\\7zFM.exe\" \"%1\""
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\.7z]
+@="JYPE.7z"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\.zip]
+@="JYPE.7z"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\.rar]
+@="JYPE.7z"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\.iso]
+@="JYPE.7z"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\.wim]
+@="JYPE.7z"
+[HKEY_LOCAL_MACHINE\SOFTWARE\Classes\.esd]
+@="JYPE.7z"
+
+[HKEY_USERS\.DEFAULT\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced]
+"HideFileExt"=dword:00000000
+"Hidden"=dword:00000001
+
+[HKEY_USERS\.DEFAULT\Control Panel\Desktop]
+"Wallpaper"="X:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg"
+"WallpaperStyle"="10"
+"FontSmoothing"="2"
+"FontSmoothingType"=dword:00000002
+
+; 小标题字体默认是 Tahoma 粗体，Explorer++ 的标签页用它显示中文会变成方框
+[HKEY_USERS\.DEFAULT\Control Panel\Desktop\WindowMetrics]
+"SmCaptionFont"=hex:f4,ff,ff,ff,00,00,00,00,00,00,00,00,00,00,00,00,90,01,00,00,00,00,00,01,00,00,00,00,4d,00,69,00,63,00,72,00,6f,00,73,00,6f,00,66,00,74,00,20,00,59,00,61,00,48,00,65,00,69,00,20,00,55,00,49,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00

@@ -1,0 +1,28 @@
+# 构建时生成
+/cache/
+/work/
+/out/
+__pycache__/
+
+# 自行准备的第三方文件，见 docs/components.md
+/build/bin/
+/usb/
+/tools/*
+!/tools/JYDisk/
+/tools/JYDisk/*
+!/tools/JYDisk/*.txt
+/drivers/*
+!/drivers/storage/
+!/drivers/net/
+!/drivers/external/
+/drivers/*/*
+!/drivers/*/.gitkeep
+
+# 系统镜像、安装包和虚拟磁盘
+*.wim
+*.esd
+*.swm
+*.iso
+*.vmdk
+*.msi
+*.cab

@@ -1,0 +1,30 @@
+# 位置 | 名称 | 目标 | 参数 | 图标        位置：D 桌面，S 开始菜单，DS 两者
+DS | 系统安装\WinNTSetup 系统安装 | X:\Tools\WinNTSetup\WinNTSetup_x64.exe | NT6 -runafter:X:\JYPE\afterinstall.cmd
+DS | 磁盘工具\DiskGenius 分区工具 | X:\Tools\DiskGenius\DiskGenius.exe
+DS | 系统安装\Dism++ | X:\Tools\Dism++\Dism++x64.exe
+DS | 文件管理\Explorer++ 文件管理器 | X:\Tools\Explorer++\Explorer++.exe
+DS | 网络\网络与 Wi-Fi 设置 | X:\Tools\PENetwork\PENetwork.exe
+DS | 维护修复\引导修复 (UEFI) | X:\JYPE\bootfix.cmd | | X:\Windows\System32\shell32.dll,21
+S | 维护修复\引导修复 (传统) | X:\Tools\Misc\NTBOOTautofix.exe
+DS | 维护修复\Windows 密码修改 | X:\Tools\Misc\PWEdit.exe
+DS | 系统工具\命令提示符 | X:\Windows\System32\cmd.exe
+
+S | 系统安装\Ghost 备份还原 | X:\Tools\Ghost\Ghost64.exe | -split=0
+S | 系统安装\Ghost 镜像浏览 | X:\Tools\Ghost\GhostExp64.exe
+S | 磁盘工具\初始化新硬盘 | X:\Tools\JYDisk\jydisk.exe | /init | X:\Windows\System32\imageres.dll,27
+S | 磁盘工具\Linux、macOS 分区 | X:\Tools\JYDisk\jydisk.exe | /mount | X:\Windows\System32\imageres.dll,31
+S | 磁盘工具\BOOTICE 引导扇区工具 | X:\Tools\Misc\BOOTICE.exe
+S | 磁盘工具\CrystalDiskInfo 硬盘健康 | X:\Tools\CrystalDiskInfo\DiskInfo64S.exe
+S | 磁盘工具\CrystalDiskMark 硬盘测速 | X:\Tools\CrystalDiskMark\DiskMark64S.exe
+S | 文件管理\7-Zip | X:\Tools\7-Zip\7zFM.exe
+S | 硬件检测\CPU-Z | X:\Tools\Misc\CPUZ.exe
+S | 硬件检测\内存测试 | X:\Tools\Misc\MemTest.exe
+S | 硬件检测\系统信息 | X:\Windows\System32\msinfo32.exe
+S | 维护修复\Windows 恢复环境 | X:\sources\recovery\RecEnv.exe
+S | 系统工具\重新扫描驱动 | X:\JYPE\jypeinit.exe | /drivers | X:\Windows\System32\devmgr.dll,0
+S | 系统工具\设备管理器 | X:\Windows\System32\mmc.exe | X:\Windows\System32\devmgmt.msc | X:\Windows\System32\devmgr.dll,0
+S | 系统工具\服务 | X:\Windows\System32\mmc.exe | X:\Windows\System32\services.msc | X:\Windows\System32\filemgmt.dll,0
+S | 系统工具\任务管理器 | X:\Windows\System32\taskmgr.exe
+S | 系统工具\注册表编辑器 | X:\Windows\regedit.exe
+S | 系统工具\记事本 | X:\Windows\System32\notepad.exe
+S | 系统工具\JYPE 启动日志 | X:\Windows\System32\notepad.exe | X:\JYPE\jype.log

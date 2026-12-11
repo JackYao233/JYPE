@@ -1,50 +1,198 @@
 # JYPE
 
-用于替换 Windows 安装盘 `sources\boot.wim` 的 x64 PE，基于 Windows 11 26300 WinRE。
+一个用来安装定制版 Windows 的 x64 PE，直接替换安装盘里的 `sources\boot.wim`。以 Windows 11 26300 自带的 WinRE 为基底构建，支持 Windows UEFI CA 2023 签名的新 Secure Boot。
 
-## 下载
+| 新硬盘自动初始化 | 安装源和分区自动填好 | 只读打开 Linux、macOS 分区 |
+|---|---|---|
+| ![初始化新硬盘](docs/images/new-disk.png) | ![WinNTSetup](docs/images/winntsetup.png) | ![Linux 和 macOS 分区](docs/images/linux-macos.png) |
 
-在 [Releases](https://github.com/JackYao233/JYPE/releases) 下载 **build 261210** 的 `boot.wim`。
+## 功能
 
-本仓库用于发布构建产物。Release 仅提供 WIM，不包含完整 ISO、安装源、启动文件包或源码。
+- **直达安装**：启动后自动打开 WinNTSetup，并填好安装盘里的 `install.wim`、`.esd` 或分卷 `.swm`。
+- **新硬盘初始化**：发现没有分区的内置硬盘时，询问是否自动分区和格式化。
+- **新 Secure Boot**：PE 用 CA 2023 签名的启动文件启动。系统装完后，按本机固件写入 2023 或 2011 版启动文件。
+- **Linux 和 macOS 分区**：只读打开 ext2/3/4、Btrfs、HFS+ 和 APFS。
+- **硬盘和网络驱动**：Intel VMD / VROC、AMD RAID，以及常见的有线网卡和 Wi-Fi，按硬件 ID 加载。
+- **自动扩展**：在 U 盘的 `\JYPE` 目录里放驱动、工具或启动脚本，不用重新构建。
+- **构建方便**：不需要管理员权限，不挂载镜像，也不改动本机系统。
 
-## 使用
+## 下载和使用
 
-将下载的 `boot.wim` 替换到 Windows 安装 U 盘的 `sources\boot.wim`。操作前备份原文件；系统安装源 `sources\install.wim`、`.esd` 或分卷 `.swm` 需要由安装盘自行提供。
+> [!WARNING]
+> 初始化硬盘和安装系统都会清除数据。操作前请备份，并核对硬盘型号和容量。
 
-**只替换 `boot.wim` 不保证通过 Secure Boot。** 启动还取决于安装盘的 `efi\boot\bootx64.efi` 和固件信任的证书。已吊销 2011 证书的机器需要合适的 CA 2023 启动文件；尚未信任 CA 2023 的旧机器需要匹配的 2011 版启动文件。这些启动文件不包含在本次 Release 中。
+在 [Releases](../../releases) 下载 `boot.wim`，替换 Windows 安装 U 盘里的 `sources\boot.wim`，并先备份原文件。`install.wim` 由你的安装盘提供。
 
-## 主要功能
+**只替换 `boot.wim`，不一定能通过新的 Secure Boot。** 这取决于安装盘上的 `efi\boot\bootx64.efi` 由哪张证书签名。老安装盘里的这个文件是 2011 签名，在已经吊销 2011 证书的机器上无法启动。要连启动文件一起换，请[从源码构建](#从源码构建)，再用 `make_disc.py` 生成安装盘。
 
-- 启动后进入 PE 桌面，自动打开 WinNTSetup，并查找安装盘里的系统安装源。
-- 新硬盘初始化：UEFI 使用 GPT，传统 BIOS 使用 MBR；仅列出符合条件的无分区内置硬盘。初始化会写入分区信息，请核对型号和容量。
-- 通过 WinNTSetup 安装后，按固件情况补写引导文件。使用其他部署工具时，可运行桌面上的“引导修复 (UEFI)”。
-- 支持只读访问 ext2/ext3/ext4、Btrfs、HFS+ 和 APFS。FileVault、T2 或 Apple 芯片设备的加密内置硬盘不支持读取。
+启动后的流程：
 
-## U 盘扩展
+1. 进入 PE 桌面。有未分区的内置硬盘时，询问是否初始化。
+2. 自动打开 WinNTSetup，安装源已经填好。刚初始化过硬盘的话，引导分区和系统分区也会填好；否则自己选择。
+3. 安装完成后自动补写启动文件，记录在 `X:\JYPE\afterinstall.log`。
 
-PE 启动时扫描各盘的 `\JYPE` 目录，启动盘优先：
+用 Dism++、Ghost 等其他方式部署时不会自动补写，装完请运行桌面上的“引导修复 (UEFI)”。
+
+### 初始化新硬盘
+
+| 启动方式 | 建立的分区 |
+|---|---|
+| UEFI | GPT：EFI 300 MB、保留分区 16 MB、系统分区 |
+| 传统 BIOS | MBR：一个活动主分区 |
+
+可以选择系统分区的大小，剩余空间作数据分区。手动入口在“开始菜单 → 磁盘工具 → 初始化新硬盘”。
+
+- U 盘、启动盘和已有分区的硬盘不会列出来。整块盘就是一个 Linux、macOS、LUKS 或 LVM 卷的，也不会列出来。
+- 没有分区但有残留数据的硬盘默认不勾选，勾选时会再次确认。
+- 判断是否空盘靠抽样读取，不是全盘扫描。盘上只剩零星数据时，可能被当成空盘。
+
+### 打开 Linux 和 macOS 分区
+
+发现这类分区时，桌面会出现“Linux、macOS 分区”图标。挂载后分配普通盘符，**全部只读**。
+
+| 文件系统 | 支持情况 |
+|---|---|
+| ext2 / ext3 / ext4 | 只读挂载。需要写入或格式化时用 DiskGenius |
+| Btrfs | 只读挂载，重启前不能卸载 |
+| HFS+、APFS | 只读挂载。不支持加密的卷，包括 FileVault，以及带 T2 或 Apple 芯片的 Mac 内置硬盘 |
+| XFS、F2FS、ReiserFS、LUKS、LVM2、swap | 只识别类型，不能挂载 |
+
+- 指向文件的软链接显示为目标文件，指向目录的软链接显示为写着目标路径的小文件。
+- Windows 不允许的字符显示成全角；只有大小写不同的重名文件，后一个加 `~2`。
+- 脚本里可以用 `X:\Tools\JYDisk\jydisk.exe /mountall` 一次挂载全部。
+
+### 在 U 盘上扩展
+
+PE 启动时扫描每个盘的 `\JYPE` 目录，启动盘优先：
 
 | 路径 | 作用 |
 |---|---|
-| `\JYPE\Drivers\` | 解压后的 INF 驱动，按硬件 ID 加载 |
-| `\JYPE\Tools\` | 外置工具入口 |
-| `\JYPE\Startup.cmd` | 启动脚本，有 5 秒确认框；存在时接管自动启动流程 |
+| `\JYPE\Drivers\` | 附加驱动，放解压后的 INF 目录。只加载本机需要的 |
+| `\JYPE\Tools\` | 外置工具，桌面上会出现“外置工具”入口 |
+| `\JYPE\Startup.cmd` | 启动后自动运行，有 5 秒确认框。它会接管流程，不再检查新硬盘和打开 WinNTSetup |
 
-脚本中可用 `%JYPE_ROOT%` 获取该目录。
+`Startup.cmd` 里可以用 `%JYPE_ROOT%` 取得所在的 `\JYPE` 目录：
+
+```bat
+@echo off
+start "" "%JYPE_ROOT%\Installer\Setup.exe"
+```
+
+## Secure Boot
+
+构建后 `out\usb` 里有两个启动文件：
+
+| 文件 | 签名 | 适用 |
+|---|---|---|
+| `efi\boot\bootx64.efi`（默认） | Windows UEFI CA 2023 | 信任新证书的机器，包括已经吊销 2011 证书的 |
+| `efi\boot\bootx64_ca2011.efi` | Microsoft Windows Production PCA 2011 | 固件里还没有 2023 证书的旧机器。改名为 `bootx64.efi` 覆盖默认文件 |
+
+不确定机器属于哪种时，先用默认的，提示签名或安全启动错误再换另一个。
+
+## 从源码构建
+
+本仓库只有源码和配置，**不包含** Windows 文件、第三方工具和驱动，需要自己准备。
+
+### 环境
+
+- Windows 10 或 11 x64，Python 3.12 或更新版本，不需要安装其他 Python 包
+- [7-Zip](https://7-zip.org)
+- UCRT 版的 MinGW-w64，例如 [WinLibs](https://winlibs.com) 的 UCRT 版（测试用 GCC 15.2）
+- Windows 11 x64 **简体中文** ISO，里面要有 `sources\install.wim`（测试用 26300.9457）
+- 约 15 GB 剩余空间；生成安装盘时，另需安装盘 ISO 大小的 2.1 倍
+
+### 步骤
+
+1. 编辑 `config\jype.toml` 的 `[source]`，填写 ISO、`g++.exe` 和 `7z.exe` 的路径。
+2. 按 [docs/components.md](docs/components.md) 把 wimlib、工具和驱动放到指定目录。
+3. 构建：
+
+   ```powershell
+   python build\build.py
+   ```
+
+   第一次会从 ISO 提取文件，时间较长。调试时加 `--fast` 跳过最大压缩。
+4. 做成安装盘，原 ISO 不会改动：
+
+   ```powershell
+   python build\make_disc.py "D:\原安装盘.iso"
+   ```
+
+   加 `--noprompt` 可以去掉“按任意键从光盘启动”。已经做好的安装 U 盘，把 `out\usb` 里的**内容**复制到根目录，覆盖同名文件即可。
+
+| 产物 | 用途 |
+|---|---|
+| `out\boot.wim` | PE 镜像 |
+| `out\JYPE.iso` | 不带系统镜像的纯 PE，测试或维护用 |
+| `out\usb\` | 要覆盖到安装盘上的全部文件 |
+| `out\<原名>_JYPE.iso` | `make_disc.py` 生成的安装盘 |
+
+### 自定义
+
+| 想改什么 | 改哪里 |
+|---|---|
+| 基底 ISO、内置网卡驱动、工具里排除的文件 | `config\jype.toml` |
+| 从 WinRE 里删掉的文件 | `config\remove.txt` |
+| 从完整 Windows 补进来的文件 | `config\add_from_windows.txt` |
+| 32 位程序支持 | `config\wow64.txt`，清空即去掉 |
+| 桌面和开始菜单 | `config\shortcuts.txt` |
+| 注册表 | `config\registry.reg` |
+| 壁纸 | `overlay\Windows\Web\Wallpaper\Windows\img0.jpg` |
+| 启动流程、磁盘功能 | `src\jypeinit.cpp`、`src\jydisk.cpp` |
+
+改过 `remove.txt` 或 `add_from_windows.txt` 之后，运行依赖检查，列出缺失的 DLL 和函数：
+
+```powershell
+python build\depcheck.py
+```
+
+### 在虚拟机里测试
+
+`build\vmtest.py` 会新建一次性的 VMware Workstation 虚拟机，只使用新建的虚拟磁盘：
+
+```powershell
+python build\vmtest.py start --iso out\JYPE.iso --mode new
+python build\vmtest.py shot --out shot.png
+python build\vmtest.py stop
+```
+
+`--mode new` 模拟已吊销 2011 证书的固件，`--mode old` 模拟不认 2023 证书的固件，`--mode off` 关闭 Secure Boot。
+
+> [!CAUTION]
+> `jypeinit.exe` 和 `jydisk.exe` 是给 PE 用的，会加载驱动、改写磁盘。程序会检查自己是否在 PE 里运行，但仍然不要在日常使用的系统里直接运行，请用虚拟机测试。
+
+## 目录结构
+
+```text
+build\      构建、制盘、依赖检查和虚拟机测试脚本
+config\     构建配置：精简列表、补充文件、注册表、快捷方式
+docs\       第三方组件清单和截图
+drivers\    第三方驱动（自行准备）
+overlay\    直接覆盖到镜像里的文件：引导脚本、壁纸
+src\        jypeinit（启动流程）和 jydisk（磁盘初始化、外部分区）的源码
+tools\      第三方工具（自行准备）
+```
+
+`cache\`、`work\` 和 `out\` 在构建时自动生成，已经写进 `.gitignore`。
+
+## 测试情况
+
+目前只在 VMware Workstation 虚拟机里测试过，**还没有在实体机上验证**。
+
+- 已测试：UEFI（信任新证书或只信任旧证书）和传统 BIOS 启动；NVMe、SATA、LSI、PVSCSI 硬盘；2 GB 内存；从空硬盘到装好系统并启动的完整流程；各类外部分区的文件内容校验。
+- 未测试：Intel VMD / VROC、AMD RAID 和 Wi-Fi 驱动在真实硬件上的表现。
+- 没有内置 MediaTek Wi-Fi 和 Realtek 8852 系列驱动，需要时放进 `\JYPE\Drivers`。
 
 ## 排查问题
 
-- 启动日志：`X:\JYPE\jype.log`。
-- 安装后补写引导日志：`X:\JYPE\afterinstall.log`。
-- 未识别硬件时，将对应 INF 驱动放到 U 盘的 `\JYPE\Drivers`，再运行“重新扫描驱动”。
-- 未内置 MediaTek Wi-Fi 和 Realtek 8852 系列驱动。
+- **启动和驱动加载**：看 `X:\JYPE\jype.log`，也可以从“开始菜单 → 系统工具 → JYPE 启动日志”打开。没有驱动的设备都列在里面。
+- **认不到硬盘或网卡**：把对应的 INF 目录放进 U 盘的 `\JYPE\Drivers`，再运行“重新扫描驱动”。
+- **装好的系统无法启动**：先看 `X:\JYPE\afterinstall.log`，再运行“引导修复 (UEFI)”。
 
-## 开源组件
+## 许可
 
-| 组件 | 许可 | 来源 |
-|---|---|---|
-| WinFsp 2.2 | GPLv3（附 FLOSS 例外） | https://github.com/winfsp/winfsp |
-| WinBtrfs 1.10 | LGPLv3 | https://github.com/maharmstone/btrfs |
-| 7-Zip 25.01 | LGPL / BSD | https://7-zip.org |
-| wimlib | GPLv3 | https://wimlib.net |
+本仓库自己编写的代码以 [GPL-3.0](LICENSE) 发布。
+
+`jydisk` 使用了 WinFsp：WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos，<https://github.com/winfsp/winfsp>。`src\winfsp` 里的头文件和导入库来自该项目，其中 `fsctl.h` 为了能用 GCC 编译做过修改，许可见 [src/winfsp/License.txt](src/winfsp/License.txt)。
+
+Windows、第三方工具和驱动的版权归各自的权利人所有，不在本仓库的许可范围内，使用和分发时请遵守它们各自的条款。完整清单见 [docs/components.md](docs/components.md)。本项目与微软没有关联。

@@ -1,0 +1,134 @@
+# 从 WinRE 基底中删除的内容。规则从上到下，后面的覆盖前面的；! 表示保留。
+# 路径相对于 X:\，不区分大小写。** 匹配任意层级，* 不跨目录。
+
+# --- WinSxS：只保留并行程序集（comctl32 / gdiplus / isolation）和服务堆栈，其余是被取代的旧组件
+/Windows/WinSxS/**
+!/Windows/WinSxS/*_microsoft.windows.common-controls_*/**
+!/Windows/WinSxS/*_microsoft.windows.c..-controls.resources_*_zh-cn_*/**
+!/Windows/WinSxS/*_microsoft.windows.c..-controls.resources_*_en-us_*/**
+!/Windows/WinSxS/*_microsoft.windows.gdiplus_*/**
+!/Windows/WinSxS/*_microsoft.windows.isolationautomation_*/**
+!/Windows/WinSxS/*_microsoft.windows.i..utomation.proxystub_*/**
+# 服务堆栈：ssshim.dll 动态加载 wcp.dll，wpeinit 和离线 DISM 都要用
+!/Windows/WinSxS/amd64_microsoft-windows-servicingstack_*/**
+/Windows/WinSxS/amd64_microsoft-windows-servicingstack_*_10.0.26100.1_*/**
+!/Windows/WinSxS/Manifests/amd64_microsoft-windows-servicingstack_*
+!/Windows/WinSxS/Manifests/*_microsoft.windows.common-controls_*
+!/Windows/WinSxS/Manifests/*_microsoft.windows.c..-controls.resources_*_zh-cn_*
+!/Windows/WinSxS/Manifests/*_microsoft.windows.c..-controls.resources_*_en-us_*
+!/Windows/WinSxS/Manifests/*_microsoft.windows.gdiplus_*
+!/Windows/WinSxS/Manifests/*_microsoft.windows.isolationautomation_*
+!/Windows/WinSxS/Manifests/*_microsoft.windows.i..utomation.proxystub_*
+!/Windows/WinSxS/Manifests/*_microsoft.windows.systemcompatible_*
+!/Windows/WinSxS/Manifests/*_policy.*
+/Windows/WinSxS/*_microsoft.windows.gdiplus_*_1.?.26100.1_*/**
+/Windows/WinSxS/**/r/**
+/Windows/WinSxS/**/f/**
+
+# --- 服务堆栈（PE 不打补丁）
+/Windows/servicing/**
+/Windows/System32/config/COMPONENTS*
+/Windows/UUS/**
+
+# --- 语音 / 讲述人 / 触摸键盘 / 遥测
+/Windows/Speech/**
+/Windows/System32/Speech/**
+/Windows/System32/SRH.dll
+/Windows/System32/Narrator.exe
+/Windows/DiagTrack/**
+/Windows/System32/diagtrack.dll
+/Windows/System32/dcntel.dll
+/Windows/System32/NL7*
+/Windows/System32/MSWB7*
+/Program Files/Common Files/Microsoft Shared/ink/**
+
+# --- 系统更新、升级、重置
+/Windows/System32/UpdateAgent.dll
+/Windows/System32/upgradeagent.dll
+/Windows/System32/setupplatform.dll
+/Windows/System32/migcore.dll
+/Windows/System32/migstore.dll
+/Windows/System32/csiagent.dll
+/Windows/System32/SFLIST*.dat
+/Windows/System32/usodocked.dll
+/Windows/System32/usosvc*.dll
+/Windows/System32/migsys.dll
+/Windows/System32/mxeagent.dll
+/Windows/System32/cmi2migxml.dll
+/Windows/System32/appextagent.dll
+/Windows/System32/hwcompat.dll
+/Windows/System32/pitrestore.exe
+/Windows/System32/setupplatform.exe
+/Windows/System32/devicecensus.exe
+/Windows/System32/ResetEngine.exe
+/Windows/System32/wua*.dll
+/Windows/System32/wua*.exe
+/Windows/System32/wups*.dll
+/Windows/System32/dosvc.dll
+/Windows/System32/domgmt.dll
+/Windows/System32/updatepolicy.dll
+/Windows/System32/doclient.dll
+/Windows/System32/FlightSettings.dll
+/Windows/System32/CloudRecoveryDownloadTool.dll
+/Windows/System32/ResetEngine.dll
+/Windows/System32/ResetTelemetry.dll
+/Windows/System32/sysreset.exe
+/Windows/System32/Recovery/**
+/Windows/System32/SecConfig.efi
+/Windows/System32/Facilitator.dll
+/Windows/System32/winre.jpg
+
+# --- EdgeHTML 与 AppX（保留 mshtml / ieframe，很多工具界面要用）
+/Windows/System32/edgehtml.dll
+/Windows/System32/EdgeManager.dll
+/Windows/System32/webplatstorageserver.dll
+/Windows/System32/Chakra*.dll
+/Windows/SystemResources/edgehtml.dll.mun
+# AppXDeploymentClient.dll 要保留：RPC 服务延迟加载它，缺了会让 wpeinit 报 0x8007007E
+/Windows/System32/AppXDeploymentServer.dll
+/Windows/System32/AppxPackaging.dll
+
+# --- 调试、虚拟化、重删
+# dbgeng / dbgmodel / unbcl 要保留，启动修复（RecEnv / StartRep）依赖它们
+/Windows/System32/hvix64.exe
+/Windows/System32/hvax64.exe
+/Windows/System32/ReFsDedupSvc.exe
+
+# --- ICU 国际化数据（12 MB，只有 .NET / UWP 程序用得到）
+/Windows/Globalization/ICU/**
+
+# --- 启动文件：部署时 bcdboot 用目标系统自己的；这里只留 2011 / 2023 两份启动管理器备用
+/Windows/Boot/**
+!/Windows/Boot/EFI/bootmgfw.efi
+!/Windows/Boot/EFI/boot.stl
+!/Windows/Boot/EFI_EX/bootmgfw_EX.efi
+!/Windows/Boot/EFI_EX/zh-CN/bootmgfw_EX.efi.mui
+!/Windows/Boot/EFI_EX/en-US/bootmgfw_EX.efi.mui
+
+# --- 字体：中文雅黑 + 宋体 + 英文界面与等宽字体
+/Windows/Fonts/*.tt?
+!/Windows/Fonts/msyh.ttc
+!/Windows/Fonts/simsun.ttc
+!/Windows/Fonts/segoeui.ttf
+!/Windows/Fonts/segoeuib.ttf
+!/Windows/Fonts/segoeuil.ttf
+!/Windows/Fonts/seguisb.ttf
+!/Windows/Fonts/seguisym.ttf
+!/Windows/Fonts/segmdl2.ttf
+!/Windows/Fonts/SegoeIcons.ttf
+!/Windows/Fonts/tahoma*.ttf
+!/Windows/Fonts/micross.ttf
+!/Windows/Fonts/consola*.ttf
+!/Windows/Fonts/lucon.ttf
+!/Windows/Fonts/marlett.ttf
+
+# --- WinRE 自带的 SysWOW64 是残缺的，整个换掉（见 wow64.txt）
+/Windows/SysWOW64/**
+
+# --- 只留中英文界面资源
+/Windows/System32/??-??/**
+/Windows/System32/???-??/**
+/Windows/System32/??-????-??/**
+!/Windows/System32/zh-CN/**
+!/Windows/System32/en-US/**
+/Windows/System32/qps-ploc*/**

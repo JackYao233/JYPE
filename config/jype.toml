@@ -1,0 +1,43 @@
+# JYPE 构建配置。改完后运行：python build\build.py
+
+[source]
+# 换成自己电脑上的路径。路径用单引号，反斜杠不用写两遍
+iso  = 'D:\ISO\Windows11_x64_zh-cn.iso'
+gxx  = 'C:\mingw64\bin\g++.exe'
+seven_zip = 'C:\Program Files\7-Zip\7z.exe'
+
+[image]
+name  = 'JYPE'
+label = 'JYPE'
+language = 'zh-CN'
+
+# 从 install.wim 取的网卡驱动，原生并入 PE 驱动库，开机即可识别。
+# 第三方驱动不写在这里：放进 drivers\storage、drivers\net（进 WIM）或 drivers\external（放 U 盘），启动时按硬件 ID 加载。
+[drivers]
+inbox = [
+  # 有线：Realtek 2.5G、Intel I225/I226、Intel 老款、USB 网络共享（手机）
+  'rtcx21x64', 'net2ic68', 'net1ic64', 'usbncm', 'netrndis', 'rndiscmp',
+  # Wi-Fi：Intel AX210 / 8260 / 7265 / 7260，Realtek，高通 Atheros，博通，雷凌。
+  # Intel AX200 / AX201 / AX211 / 9000 系列由 drivers\net\intel-wifi-23.160.0.4 支持
+  'netwtw10', 'netwtw06', 'netwtw04', 'netwbw02',
+  'netrtwlane', 'netrtwlane01', 'netrtwlane_13', 'netrtwlanu',
+  'netathr10x', 'netathrx', 'qcwlan64', 'netbc64', 'netr28x', 'netr28ux',
+]
+
+# 工具目录中不放进 WIM 的部分
+[tools]
+exclude = [
+  'DiskGenius/dos/**',                                  # DOS 启动盘模板
+  'DiskGenius/DGFileViewer.exe', 'DiskGenius/VPreview.dll', 'DiskGenius/SDL2.dll',
+  'DiskGenius/av*.dll', 'DiskGenius/sw*.dll', 'DiskGenius/releasenote.txt',   # 音视频预览
+  'CrystalDiskInfo/CdiResource/voice/**', 'CrystalDiskInfo/CdiResource/opus/**',
+  'CrystalDiskInfo/CdiResource/*.dll', 'CrystalDiskInfo/CdiResource/AlertMail*',
+  'CrystalDiskInfo/CdiResource/themes/Shizuku/*-250.png',
+  'CrystalDiskMark/CdmResource/DiskSpd/*32*', 'CrystalDiskMark/CdmResource/DiskSpd/*A*',
+  'CrystalDiskMark/CdmResource/Themes/Shizuku/*-250.png',
+  'Dism++/Config/arm64/**', 'Dism++/Config/x86/**',
+  'PENetwork/PENetwork_??-??.lng', 'PENetwork/PENetwork_es-Hn.lng', 'PENetwork/PENetwork.ini.org', 'PENetwork/*OldIcons*', 'PENetwork/startnet.exe',
+  'WinXShell/*.bat', 'WinXShell/wallpaper.jpg', 'WinXShell/wxsUI/PackUI.bat', 'WinXShell/Explorer++.exe',
+  'WinNTSetup/Tools/x86/**', 'WinNTSetup/Tools/Win7USB3/**',
+]
+keep = ['PENetwork/PENetwork_zh-CN.lng', 'PENetwork/PENetwork_en-US.lng']

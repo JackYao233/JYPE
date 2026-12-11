@@ -1,0 +1,83 @@
+# 从同版本 install.wim 补进 System32 的文件。
+# 同名的 zh-CN\*.mui、SystemResources\*.mun 和 COM 注册信息会自动带上。
+
+# 桌面 / 文件管理器外壳
+# 注意：不要加 policymanager.dll，它会让防火墙服务等待 MDM 策略而卡死网络初始化
+# = 开头表示替换基底已有的文件。WinRE 只给部分组件打了补丁：shell32 停在 26100.1，
+# 而 windows.storage 已是 26100.9444，两者内部布局不同，会让资源管理器类程序崩溃，所以整组同步。
+=shell32.dll
+=shlwapi.dll
+=shcore.dll
+=propsys.dll
+=comdlg32.dll
+=windows.fileexplorer.common.dll
+=ntshrui.dll
+explorerframe.dll
+actxprxy.dll
+twinapi.dll
+twinapi.appcore.dll
+zipfldr.dll
+thumbcache.dll
+shdocvw.dll
+shacct.dll
+cscui.dll
+cscapi.dll
+stobject.dll
+batmeter.dll
+sndvolsso.dll
+shellstyle.dll
+StructuredQuery.dll
+Windows.UI.dll
+edputil.dll
+d3d10_1.dll
+d3d10_1core.dll
+
+# 命令行工具
+tasklist.exe
+taskkill.exe
+findstr.exe
+timeout.exe
+where.exe
+shutdown.exe
+choice.exe
+clip.exe
+fc.exe
+tree.com
+more.com
+mode.com
+sfc.exe
+sfc_os.dll
+curl.exe
+tar.exe
+archiveint.dll
+framedynos.dll
+reagentc.exe
+systeminfo.exe
+whoami.exe
+nslookup.exe
+tracert.exe
+
+# 安装程序常用依赖
+rstrtmgr.dll
+msi.dll
+msiexec.exe
+msimsg.dll
+msihnd.dll
+control.exe
+main.cpl
+timedate.cpl
+intl.cpl
+ncpa.cpl
+
+# 设备管理器 / 服务 / 系统信息（磁盘管理由 DiskGenius 代替）
+mmc.exe
+mmcbase.dll
+mmcndmgr.dll
+mmcshext.dll
+cic.dll
+devmgmt.msc
+devmgr.dll
+dmocx.dll
+services.msc
+filemgmt.dll
+msinfo32.exe
