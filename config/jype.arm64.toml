@@ -1,0 +1,39 @@
+# JYPE ARM64 版构建配置。运行：python build\build.py --arch arm64
+# 精简规则、补充文件、注册表、快捷方式与 x64 版共用 config\ 里的同一套。
+
+[source]
+# 换成自己电脑上的路径。路径用单引号，反斜杠不用写两遍
+iso  = 'D:\ISO\Windows11_arm64_zh-cn.iso'
+gxx  = 'C:\llvm-mingw\bin\aarch64-w64-mingw32-g++.exe'
+seven_zip = 'C:\Program Files\7-Zip\7z.exe'
+
+[image]
+name  = 'JYPE'
+label = 'JYPE_ARM64'
+language = 'zh-CN'
+
+# 从 install.wim 取的网卡驱动。WinRE 已自带 Realtek USB / PCIe 2.5G、ASIX USB 网卡。
+# ARM64 的 Windows 没有自带任何 Wi-Fi 驱动，骁龙等机型的 Wi-Fi 驱动要从设备厂商获取，放进 drivers-arm64\net 或 U 盘的 \JYPE\Drivers。
+[drivers]
+inbox = [
+  'netrndis', 'rndiscmp', 'usbncm',       # USB 网络共享（手机）、USB 网卡
+]
+
+# 先放 tools\ 里的通用工具（x64 版，靠系统自带的模拟运行），再用 tools-arm64\ 里的原生版本覆盖。exclude 只管 tools\
+[tools]
+exclude = [
+  'JYDisk/*x64*', 'Misc/CPUZ.exe', 'Misc/NTBOOTautofix.exe',      # CPU-Z 用 tools-arm64 里的原生版；传统 BIOS 引导在 ARM64 上不存在
+  'DiskGenius/dos/**',                                  # DOS 启动盘模板
+  'DiskGenius/DGFileViewer.exe', 'DiskGenius/VPreview.dll', 'DiskGenius/SDL2.dll',
+  'DiskGenius/av*.dll', 'DiskGenius/sw*.dll', 'DiskGenius/releasenote.txt',   # 音视频预览
+  'CrystalDiskInfo/CdiResource/voice/**', 'CrystalDiskInfo/CdiResource/opus/**',
+  'CrystalDiskInfo/CdiResource/*.dll', 'CrystalDiskInfo/CdiResource/AlertMail*',
+  'CrystalDiskInfo/CdiResource/themes/Shizuku/*-250.png',
+  'CrystalDiskMark/CdmResource/DiskSpd/*32*', 'CrystalDiskMark/CdmResource/DiskSpd/*A*',
+  'CrystalDiskMark/CdmResource/Themes/Shizuku/*-250.png',
+  'Dism++/Config/arm64/**', 'Dism++/Config/x86/**',
+  'PENetwork/PENetwork_??-??.lng', 'PENetwork/PENetwork_es-Hn.lng', 'PENetwork/PENetwork.ini.org', 'PENetwork/*OldIcons*', 'PENetwork/startnet.exe',
+  'WinXShell/*.bat', 'WinXShell/wallpaper.jpg', 'WinXShell/wxsUI/PackUI.bat', 'WinXShell/Explorer++.exe',
+  'WinNTSetup/Tools/x86/**', 'WinNTSetup/Tools/Win7USB3/**',
+]
+keep = ['PENetwork/PENetwork_zh-CN.lng', 'PENetwork/PENetwork_en-US.lng']

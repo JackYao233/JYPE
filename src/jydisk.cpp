@@ -12,6 +12,11 @@
 #include <sddl.h>
 #undef WIN32_NO_STATUS
 #include <winfsp/winfsp.h>
+#if defined(_M_ARM64) || defined(__aarch64__)
+#define WINFSP_DLL L"winfsp-a64.dll"
+#else
+#define WINFSP_DLL L"winfsp-x64.dll"
+#endif
 
 static const wchar_t *TOOLS = L"X:\\Tools\\JYDisk";
 static const wchar_t *REG = L"SOFTWARE\\JYPE";
@@ -78,7 +83,7 @@ static int Serve(int disk, int part, wchar_t letter) {
     InitializeCriticalSection(&g_lock); DWORD t0 = GetTickCount(); if (!g_fs.open(L"X:\\Tools\\7-Zip\\7z.dll", L"\\\\.\\PhysicalDrive" + std::to_wstring(disk), p.off, p.size, p.fs)) return fail(g_fs.error);
     g_label = !p.label.empty() ? p.label : !g_fs.label.empty() ? g_fs.label : p.fs;
     ConvertStringSecurityDescriptorToSecurityDescriptorW(L"O:BAG:BAD:P(A;;FA;;;WD)", SDDL_REVISION_1, &g_sd, &g_sdSize);
-    if (auto reg = (HRESULT(WINAPI *)())GetProcAddress(GetModuleHandleW(L"winfsp-x64.dll"), "DllRegisterServer")) { HRESULT hr = reg(); if (hr) Log(L"注册 WinFsp 返回 0x%lX", hr); }
+    if (auto reg = (HRESULT(WINAPI *)())GetProcAddress(GetModuleHandleW(WINFSP_DLL), "DllRegisterServer")) { HRESULT hr = reg(); if (hr) Log(L"注册 WinFsp 返回 0x%lX", hr); }
     static FSP_FILE_SYSTEM_INTERFACE f = {}; f.GetVolumeInfo = FsVolume; f.GetSecurityByName = FsSecByName; f.Create = FsDenyCreate; f.Open = FsOpen; f.Overwrite = FsDenyOverwrite; f.Close = FsClose; f.Read = FsRead; f.GetFileInfo = FsInfo; f.GetSecurity = FsSec; f.ReadDirectory = FsDir;
     FSP_FSCTL_VOLUME_PARAMS v = {}; v.Version = sizeof v; v.SectorSize = 512; v.SectorsPerAllocationUnit = 8; v.MaxComponentLength = 255; v.VolumeSerialNumber = GetTickCount(); v.FileInfoTimeout = INFINITE;
     v.CasePreservedNames = 1; v.UnicodeOnDisk = 1; v.PersistentAcls = 0; v.ReadOnlyVolume = 1; v.PostCleanupWhenModifiedOnly = 1; v.UmFileContextIsUserContext2 = 1; wcscpy(v.FileSystemName, p.fs.c_str());

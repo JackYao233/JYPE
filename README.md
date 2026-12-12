@@ -1,6 +1,6 @@
 # JYPE
 
-一个用来安装定制版 Windows 的 x64 PE，直接替换安装盘里的 `sources\boot.wim`。以 Windows 11 26300 自带的 WinRE 为基底构建，支持 Windows UEFI CA 2023 签名的新 Secure Boot。
+一个用来安装定制版 Windows 的 PE，直接替换安装盘里的 `sources\boot.wim`，有 x64 和 ARM64 两个版本。以 Windows 11 26300 自带的 WinRE 为基底构建，支持 Windows UEFI CA 2023 签名的新 Secure Boot。
 
 | 新硬盘自动初始化 | 安装源和分区自动填好 | 只读打开 Linux、macOS 分区 |
 |---|---|---|
@@ -12,6 +12,7 @@
 - **新硬盘初始化**：发现没有分区的内置硬盘时，询问是否自动分区和格式化。
 - **新 Secure Boot**：PE 用 CA 2023 签名的启动文件启动。系统装完后，按本机固件写入 2023 或 2011 版启动文件。
 - **Linux 和 macOS 分区**：只读打开 ext2/3/4、Btrfs、HFS+ 和 APFS。
+- **桌面硬件信息**：桌面右上角显示处理器、内存、硬盘、网络和启动模式。
 - **硬盘和网络驱动**：Intel VMD / VROC、AMD RAID，以及常见的有线网卡和 Wi-Fi，按硬件 ID 加载。
 - **自动扩展**：在 U 盘的 `\JYPE` 目录里放驱动、工具或启动脚本，不用重新构建。
 - **构建方便**：不需要管理员权限，不挂载镜像，也不改动本机系统。
@@ -21,7 +22,7 @@
 > [!WARNING]
 > 初始化硬盘和安装系统都会清除数据。操作前请备份，并核对硬盘型号和容量。
 
-在 [Releases](../../releases) 下载 `boot.wim`，替换 Windows 安装 U 盘里的 `sources\boot.wim`，并先备份原文件。`install.wim` 由你的安装盘提供。
+在 [Releases](../../releases) 下载对应的镜像：x64 电脑用 `boot.wim`，ARM64 电脑用 `boot-arm64.wim`（下载后改名为 `boot.wim`）。替换 Windows 安装 U 盘里的 `sources\boot.wim`，并先备份原文件。`install.wim` 由你的安装盘提供，架构要与 PE 一致。
 
 **只替换 `boot.wim`，不一定能通过新的 Secure Boot。** 这取决于安装盘上的 `efi\boot\bootx64.efi` 由哪张证书签名。老安装盘里的这个文件是 2011 签名，在已经吊销 2011 证书的机器上无法启动。要连启动文件一起换，请[从源码构建](#从源码构建)，再用 `make_disc.py` 生成安装盘。
 
@@ -40,7 +41,7 @@
 | UEFI | GPT：EFI 300 MB、保留分区 16 MB、系统分区 |
 | 传统 BIOS | MBR：一个活动主分区 |
 
-可以选择系统分区的大小，剩余空间作数据分区。手动入口在“开始菜单 → 磁盘工具 → 初始化新硬盘”。
+可以选择系统分区的大小，剩余空间作数据分区。手动入口是桌面上的“初始化新硬盘”，开始菜单的“磁盘工具”里也有。
 
 - U 盘、启动盘和已有分区的硬盘不会列出来。整块盘就是一个 Linux、macOS、LUKS 或 LVM 卷的，也不会列出来。
 - 没有分区但有残留数据的硬盘默认不勾选，勾选时会再次确认。
@@ -89,6 +90,15 @@ start "" "%JYPE_ROOT%\Installer\Setup.exe"
 
 不确定机器属于哪种时，先用默认的，提示签名或安全启动错误再换另一个。
 
+## ARM64 版
+
+适用于骁龙等 ARM64 电脑，以及苹果芯片 Mac 上的虚拟机。界面和功能与 x64 版相同，只能安装 ARM64 的 Windows，只支持 UEFI 启动。
+
+- **工具怎么运行**：7-Zip、CPU-Z、wimlib、启动程序和磁盘工具是 ARM64 原生版；其余工具是 x64 版，靠 Windows 自带的模拟运行，启动会慢一些。
+- **没有的工具**：传统 BIOS 引导修复，ARM64 上用不到。
+- **网卡**：ARM64 的 Windows 没有自带 Wi-Fi 驱动。内置的只有 Realtek、ASIX 的 USB / 2.5G 有线网卡和 USB 网络共享。其他网卡把 ARM64 驱动放进 U 盘的 `\JYPE\Drivers`。安装系统本身不需要网络。
+- **启动文件**：`efi\boot\bootaa64.efi` 是 2023 签名，`bootaa64_ca2011.efi` 是备用的 2011 签名。
+
 ## 从源码构建
 
 本仓库只有源码和配置，**不包含** Windows 文件、第三方工具和驱动，需要自己准备。
@@ -123,19 +133,37 @@ start "" "%JYPE_ROOT%\Installer\Setup.exe"
 | 产物 | 用途 |
 |---|---|
 | `out\boot.wim` | PE 镜像 |
-| `out\JYPE.iso` | 不带系统镜像的纯 PE，测试或维护用 |
+| `out\JYPE_x64.iso`、`out\JYPE_ARM64.iso` | 不带系统镜像的纯 PE，测试或维护用 |
 | `out\usb\` | 要覆盖到安装盘上的全部文件 |
 | `out\<原名>_JYPE.iso` | `make_disc.py` 生成的安装盘 |
+
+### 构建 ARM64 版
+
+在 x64 电脑上就能构建，另外需要：
+
+- Windows 11 **Arm64** 简体中文 ISO，微软官网的 [Arm64 下载页](https://www.microsoft.com/software-download/windows11arm64)提供（测试用 26300.9457）
+- [llvm-mingw](https://github.com/mstorsjo/llvm-mingw/releases) 的 `ucrt-x86_64` 版（测试用 20261202）
+
+在 `config\jype.arm64.toml` 里填好路径，按 [components.md](docs/components.md#arm64-版) 准备 `tools-arm64\`，然后：
+
+```powershell
+python build\build.py --arch arm64
+python build\make_disc.py "D:\ARM64安装盘.iso" --arch arm64
+```
+
+产物在 `out\arm64\`，纯 PE 的 ISO 是 `out\JYPE_ARM64.iso`，不会影响 x64 版。`tools\` 里的通用工具两个版本共用。
+
+`build\vmtest_arm.py` 用 QEMU 在 x64 电脑上模拟 ARM64 电脑启动 ISO。它是纯软件模拟，比真机慢很多，只适合检查能不能启动。
 
 ### 自定义
 
 | 想改什么 | 改哪里 |
 |---|---|
-| 基底 ISO、内置网卡驱动、工具里排除的文件 | `config\jype.toml` |
+| 基底 ISO、内置网卡驱动、工具里排除的文件 | `config\jype.toml`，ARM64 版是 `config\jype.arm64.toml` |
 | 从 WinRE 里删掉的文件 | `config\remove.txt` |
-| 从完整 Windows 补进来的文件 | `config\add_from_windows.txt` |
+| 从完整 Windows 补进来的文件 | `config\add_from_windows.txt`，ARM64 版另加 `add_from_windows.arm64.txt` |
 | 32 位程序支持 | `config\wow64.txt`，清空即去掉 |
-| 桌面和开始菜单 | `config\shortcuts.txt` |
+| 桌面、开始菜单和开机自动运行的程序 | `config\shortcuts.txt`，位置里带 `A` 的会自动运行 |
 | 注册表 | `config\registry.reg` |
 | 壁纸 | `overlay\Windows\Web\Wallpaper\Windows\img0.jpg` |
 | 启动流程、磁盘功能 | `src\jypeinit.cpp`、`src\jydisk.cpp` |
@@ -151,7 +179,7 @@ python build\depcheck.py
 `build\vmtest.py` 会新建一次性的 VMware Workstation 虚拟机，只使用新建的虚拟磁盘：
 
 ```powershell
-python build\vmtest.py start --iso out\JYPE.iso --mode new
+python build\vmtest.py start --iso out\JYPE_x64.iso --mode new
 python build\vmtest.py shot --out shot.png
 python build\vmtest.py stop
 ```
@@ -171,15 +199,17 @@ drivers\    第三方驱动（自行准备）
 overlay\    直接覆盖到镜像里的文件：引导脚本、壁纸
 src\        jypeinit（启动流程）和 jydisk（磁盘初始化、外部分区）的源码
 tools\      第三方工具（自行准备）
+tools-arm64\、drivers-arm64\   ARM64 版专用的工具和驱动（自行准备）
 ```
 
 `cache\`、`work\` 和 `out\` 在构建时自动生成，已经写进 `.gitignore`。
 
 ## 测试情况
 
-目前只在 VMware Workstation 虚拟机里测试过，**还没有在实体机上验证**。
+目前只在虚拟机里测试过（x64 版用 VMware Workstation，ARM64 版用 QEMU），**还没有在实体机上验证**。
 
 - 已测试：UEFI（信任新证书或只信任旧证书）和传统 BIOS 启动；NVMe、SATA、LSI、PVSCSI 硬盘；2 GB 内存；从空硬盘到装好系统并启动的完整流程；各类外部分区的文件内容校验。
+- ARM64 版：在 QEMU 模拟的 ARM64 电脑里测试过启动、硬盘初始化、各个工具、HFS+ / APFS / Btrfs 挂载。从空硬盘安装 Windows 11 能完成并从硬盘启动，但模拟器太慢，只等到首次设置之前的“准备就绪”。网卡和 Secure Boot 没有测试。
 - 未测试：Intel VMD / VROC、AMD RAID 和 Wi-Fi 驱动在真实硬件上的表现。
 - 没有内置 MediaTek Wi-Fi 和 Realtek 8852 系列驱动，需要时放进 `\JYPE\Drivers`。
 

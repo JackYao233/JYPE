@@ -1,5 +1,5 @@
 # 从 WinRE 基底中删除的内容。规则从上到下，后面的覆盖前面的；! 表示保留。
-# 路径相对于 X:\，不区分大小写。** 匹配任意层级，* 不跨目录。
+# {arch} 会换成 amd64 或 arm64。路径相对于 X:\，不区分大小写。** 匹配任意层级，* 不跨目录。
 
 # --- WinSxS：只保留并行程序集（comctl32 / gdiplus / isolation）和服务堆栈，其余是被取代的旧组件
 /Windows/WinSxS/**
@@ -10,9 +10,9 @@
 !/Windows/WinSxS/*_microsoft.windows.isolationautomation_*/**
 !/Windows/WinSxS/*_microsoft.windows.i..utomation.proxystub_*/**
 # 服务堆栈：ssshim.dll 动态加载 wcp.dll，wpeinit 和离线 DISM 都要用
-!/Windows/WinSxS/amd64_microsoft-windows-servicingstack_*/**
-/Windows/WinSxS/amd64_microsoft-windows-servicingstack_*_10.0.26100.1_*/**
-!/Windows/WinSxS/Manifests/amd64_microsoft-windows-servicingstack_*
+!/Windows/WinSxS/{arch}_microsoft-windows-servicingstack_*/**
+/Windows/WinSxS/{arch}_microsoft-windows-servicingstack_*_10.0.26100.1_*/**
+!/Windows/WinSxS/Manifests/{arch}_microsoft-windows-servicingstack_*
 !/Windows/WinSxS/Manifests/*_microsoft.windows.common-controls_*
 !/Windows/WinSxS/Manifests/*_microsoft.windows.c..-controls.resources_*_zh-cn_*
 !/Windows/WinSxS/Manifests/*_microsoft.windows.c..-controls.resources_*_en-us_*

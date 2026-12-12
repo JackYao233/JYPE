@@ -1,0 +1,37 @@
+# 只给 ARM64 版补的文件。ARM64 的 WinRE 比 x64 的精简，下面这些在 x64 的 WinRE 里本来就有。
+# 写法与 add_from_windows.txt 相同，两份清单合并使用。
+
+# 对话框组件，DiskGenius 和 Ghost Explorer 启动时就要
+oledlg.dll
+
+# 网页控件：很多工具用它显示界面
+mshtml.dll
+mshtml.tlb
+mshtmled.dll
+ieframe.dll
+browseui.dll
+mlang.dll
+imgutil.dll
+pngfilt.dll
+msimtf.dll
+msrating.dll
+indexeddblegacy.dll
+inetcomm.dll
+inetres.dll
+msoert2.dll
+mshta.exe
+
+# Direct3D（软件渲染）
+dxgi.dll
+dxcore.dll
+d3d9.dll
+d3d10.dll
+d3d10core.dll
+d3d10level9.dll
+d3d10warp.dll
+d3d11.dll
+d3d11on12.dll
+d3d12.dll
+d3d12core.dll
+d3dcompiler_47.dll
+dxva2.dll

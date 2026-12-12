@@ -10,6 +10,9 @@ set W=%W:~0,1%
 set S=%S:~0,1%
 start "" /wait X:\JYPE\jypeinit.exe /firmware
 set FW=%errorlevel%
+rem 看注册表而不是环境变量：本脚本可能由模拟运行的 x64 程序启动，那时环境变量会显示 AMD64
+set BOOTEFI=bootx64.efi
+reg query "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment" /v PROCESSOR_ARCHITECTURE | findstr /i "ARM64" >nul && set BOOTEFI=bootaa64.efi
 set /a UEFI=FW ^& 1, DB23=FW ^& 4
 if "%K%"=="auto" (set K=2011& if not %DB23%==0 set K=2023)
 echo 固件状态 %FW%，使用 %K% 版启动文件，系统 %W%:，EFI 分区 %S%:
@@ -34,10 +37,10 @@ set VO=%errorlevel%
 echo 安全版本号：系统自带 %VO%，PE 自带 %VN%
 if %HAVE%==1 if %VO% geq %VN% exit /b 0
 attrib -r -h -s %S%:\EFI\Microsoft\Boot\bootmgfw.efi >nul
-attrib -r -h -s %S%:\EFI\Boot\bootx64.efi >nul 2>nul
+attrib -r -h -s %S%:\EFI\Boot\%BOOTEFI% >nul 2>nul
 copy /y %NEW% %S%:\EFI\Microsoft\Boot\bootmgfw.efi >nul || exit /b 1
 if not exist %S%:\EFI\Boot md %S%:\EFI\Boot
-copy /y %NEW% %S%:\EFI\Boot\bootx64.efi >nul || exit /b 1
+copy /y %NEW% %S%:\EFI\Boot\%BOOTEFI% >nul || exit /b 1
 for %%l in (zh-CN en-US) do if exist %S%:\EFI\Microsoft\Boot\%%l copy /y X:\Windows\Boot\EFI_EX\%%l\bootmgfw_EX.efi.mui %S%:\EFI\Microsoft\Boot\%%l\bootmgfw.efi.mui >nul
 echo 已换用 PE 自带的启动管理器（CA 2023，SVN %VN%）
 exit /b 0

@@ -18,7 +18,8 @@
 |---|---|---|
 | `WinXShell\WinXShell.exe` **必需**：桌面外壳 | 20.20.10.10 | 外壳部分的源码：<https://github.com/slorelee/PExplorer> |
 | `WinNTSetup\WinNTSetup_x64.exe` **必需**：系统安装 | 5.4.2 | 作者 JFX 在 [MSFN 论坛](https://msfn.org/board/topic/149612-winntsetup-v53/)的主题 |
-| `Explorer++\Explorer++.exe` **必需**：文件管理器 | 1.3.5.531 | <https://github.com/derceg/explorerplusplus> |
+| `Explorer++\Explorer++.exe` **必需**：文件管理器 | 1.4.0.2293 | [version-1.4.0](https://github.com/derceg/explorerplusplus/releases/tag/version-1.4.0) 的 `explorerpp_x64.zip` |
+| `Explorer++\Explorer++ZH_CN.dll`：简体中文界面 | 1.4.0 | 同一发布页的 `explorerpp_translations.zip` |
 | `7-Zip\`（`7zFM.exe`、`7z.dll` 等）**必需**：读取 ext、HFS+、APFS 也靠它 | 25.01 | <https://7-zip.org> |
 | `JYDisk\`（见下文）**必需** | | |
 | `PENetwork\PENetwork.exe`：网络和 Wi-Fi | 0.59.B12 | <https://www.penetworkmanager.de> |
@@ -28,6 +29,7 @@
 | `CrystalDiskMark\DiskMark64S.exe` | 8.0.4 | <https://crystalmark.info> |
 | `wimlib\`：PE 里的命令行工具 | 1.13.3-BETA1 | <https://wimlib.net> |
 | `Misc\CPUZ.exe` | 1.94.8 | <https://www.cpuid.com/softwares/cpu-z.html> |
+| `Misc\DesktopInfo.exe`：桌面硬件信息，开机自动运行 | 3.0.6.9 | 闪电 PE 的 DesktopInfo（原名 `WinosInfo.exe`） |
 | `Misc\MemTest.exe` | 1.0 | <https://www.techpowerup.com/memtest64/> |
 | `Misc\PWEdit.exe`（NTPWEdit，改名） | 0.7 | <http://cdslow.org.ru/en/ntpwedit/> |
 | `Misc\BOOTICE.exe` | 2016.06.17 | 作者 Pauly |
@@ -44,6 +46,24 @@
 | `WinXShell.jcfg` | `::WP` | `X:\\JYPE\\wallpaper.jpg` |
 | `WinXShell.zh-CN.jcfg` | `::第3方文件管理器` | `X:\\Tools\\Explorer++\\Explorer++.exe` |
 | `WinXShell.zh-CN.jcfg` | `::桌面壁纸` | `X:\\JYPE\\wallpaper.jpg` |
+
+**WinXShell 开始菜单**：在 `WinXShell.lua` 和 `WinXShell.zh-CN.lua` 里，把 `onclick_startmenu_reboot` 和 `onclick_startmenu_shutdown` 中的 `wxsUI('UI_Shutdown', 'full.jcfg')` 分别换成下面两行，点“重新启动”“关闭”就直接执行，不再弹出关机界面。`zh-CN` 那份是 GBK 编码，保存时不要改编码。
+
+```lua
+app:call('run', 'wpeutil.exe', 'Reboot', 0)
+app:call('run', 'wpeutil.exe', 'Shutdown', 0)
+```
+
+**Explorer++ 中文**：在 `Explorer++.exe` 旁边放一个 `config.xml`，内容如下。Explorer++ 的自动识别只比对主语言号，匹配不上中文包，所以要直接写简体中文的完整语言号 2052。
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<ExplorerPlusPlus>
+	<Settings>
+		<Setting name="Language">2052</Setting>
+	</Settings>
+</ExplorerPlusPlus>
+```
 
 **PENetwork**：在 `PENetwork.ini` 的 `[PENetwork]` 段修改，让它打开后直接显示主窗口。
 
@@ -114,6 +134,29 @@ SHA-256：
 
 - **系统自带的**：列在 `config\jype.toml` 的 `inbox`，构建时自动从 `install.wim` 提取，不用准备。
 - **Intel Wi-Fi 新驱动**：23.160.0.4 放在 `drivers\net\`，支持 AX200、AX201、AX211 和 9000 系列；24.90.0.3 放在 `drivers\external\`，支持更新的型号。可以从 Intel 官网或 Microsoft Update Catalog 获取。
+
+## ARM64 版
+
+ARM64 版共用上面的 `tools\`，再用 `tools-arm64\` 里的原生版本覆盖。`drivers-arm64\` 的结构与 `drivers\` 相同，可以没有。
+
+| 放到 `tools-arm64\` | 来源 |
+|---|---|
+| `7-Zip\`：`7zFM.exe`、`7zG.exe`、`7z.exe`、`7z.dll`、`7-zip.dll`、`Lang\zh-cn.txt` **必需** | [7z2501-arm64.exe](https://7-zip.org/a/7z2501-arm64.exe)，用 7-Zip 解压 |
+| `JYDisk\winfsp-a64.dll`、`winfsp-a64.sys` **必需** | 同一个 WinFsp MSI 里的 `FILE.winfsp_a64.dll.a64` 和 `winfsp_a64.sys`，改名 |
+| `JYDisk\btrfs.sys` **必需** | 同一个 WinBtrfs zip 里的 `aarch64\btrfs.sys` |
+| `WinNTSetup\Tools\arm64\`：`WIMHost.exe`、`wimlib.dll`、`offreg.dll` **必需** | 从 `tools\WinNTSetup\Tools\x64\` 复制。WinNTSetup 在 ARM64 上会到这个目录里找 |
+| `WinNTSetup\WinNTSetup_arm64.exe`，可选 | 有 ARM64 原生版时放在这里，会优先使用 |
+| `Misc\CPUZ.exe` | [cpuz-arm64_1.06.zip](https://www.cpuid.com/softwares/cpu-z-arm64.html) 里的 `cpuz_arm64.exe`，改名 |
+| `wimlib\`：`wimlib-imagex.exe`、`libwim-15.dll` | [wimlib-1.14.5-windows-aarch64-bin.zip](https://wimlib.net/downloads/wimlib-1.14.5-windows-aarch64-bin.zip) |
+
+```text
+SHA-256
+3c19ae8e9dc43430d1e8185a98f2bdcef641b6019824bcd549749e7dce344f6c  winfsp-a64.dll
+bdf59280b7c3643520ecb59497068d4ac1acf0617b4278eb97c81e7d34484ceb  winfsp-a64.sys
+1921163dfef428b4b96e2ac65654f5b059bbd19fc18e7a77e602c589b0bea436  btrfs.sys
+```
+
+`build\vmtest_arm.py` 用到的 [QEMU](https://qemu.weilnetz.de/w64/) 只用于测试，路径用环境变量 `JYPE_QEMU` 指定。
 
 ## 开源组件的许可
 

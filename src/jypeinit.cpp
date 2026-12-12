@@ -24,6 +24,13 @@ using std::vector;
 static const wchar_t *BASE = L"X:\\JYPE";
 static const wchar_t *LOGFILE = L"X:\\JYPE\\jype.log";
 static const wchar_t *JYDISK = L"X:\\Tools\\JYDisk\\jydisk.exe";
+// 有本机架构的版本就用它，否则用 x64 版：ARM64 的 PE 靠系统自带的模拟运行 x64 程序
+static const wchar_t *WinNTSetup() {
+#if defined(_M_ARM64) || defined(__aarch64__)
+    static const wchar_t *n = L"X:\\Tools\\WinNTSetup\\WinNTSetup_arm64.exe"; if (GetFileAttributesW(n) != INVALID_FILE_ATTRIBUTES) return n;
+#endif
+    return L"X:\\Tools\\WinNTSetup\\WinNTSetup_x64.exe";
+}
 static const wchar_t *WALLPAPER = L"X:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg";
 
 // ---------------------------------------------------------------- 基础
@@ -278,7 +285,8 @@ static bool Link(const wstring &lnk, const wstring &target, const wstring &args 
     l->Release(); return SUCCEEDED(hr);
 }
 
-// 每行：位置 | 名称 | 目标 | 参数 | 图标     位置 = D 桌面 / S 开始菜单 / DS 两者
+// 每行：位置 | 名称 | 目标 | 参数 | 图标     位置 = D 桌面 / S 开始菜单 / A 桌面出现后自动运行，可以组合
+static vector<wstring> g_auto;
 static void Shortcuts() {
     wstring desk = KnownDir(CSIDL_DESKTOPDIRECTORY), prog = KnownDir(CSIDL_PROGRAMS); int ok = 0, bad = 0;
     for (auto &ln : Split(ReadText(wstring(BASE) + L"\\shortcuts.txt"), L'\n')) {
@@ -290,9 +298,30 @@ static void Shortcuts() {
         if (!Exists(t)) { Log(L"快捷方式目标不存在：%ls", t.c_str()); bad++; continue; }
         wstring leaf = v[1].substr(v[1].find_last_of(L'\\') + 1);
         if (v[0].find(L'D') != wstring::npos) ok += Link(desk + L"\\" + leaf + L".lnk", t, Expand(v[3]), Expand(v[4]));
+        if (v[0].find(L'A') != wstring::npos) g_auto.push_back(L"\"" + t + L"\" " + Expand(v[3]));
         if (v[0].find(L'S') != wstring::npos) ok += Link(prog + L"\\" + v[1] + L".lnk", t, Expand(v[3]), Expand(v[4]));
     }
     Log(L"快捷方式 %d 个，目标缺失 %d 个（桌面 %ls）", ok, bad, desk.c_str());
+}
+
+// 桌面挂件（工具窗口，例如桌面硬件信息）启动得比较慢，会盖住先出现的窗口。等它的窗口出来后放到紧贴桌面的一层；普通程序不处理
+static DWORD WINAPI SinkThread(void *proc) {
+    struct Find { DWORD pid; HWND h; } f = { GetProcessId(proc), 0 };
+    for (int i = 0; i < 300 && !f.h && WaitForSingleObject(proc, 200) == WAIT_TIMEOUT; i++)
+        EnumWindows([](HWND h, LPARAM l) -> BOOL { auto f = (Find *)l; DWORD p; GetWindowThreadProcessId(h, &p); if (p != f->pid || !IsWindowVisible(h) || !(GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)) return TRUE; f->h = h; return FALSE; }, (LPARAM)&f);
+    for (int i = 0; f.h && i < 3; i++) {                                         // 有的挂件显示后还会调整一次位置，多放几遍
+        HWND desk = FindWindowW(L"Progman", 0), above = desk ? GetWindow(desk, GW_HWNDPREV) : 0;
+        if (above && above != f.h) SetWindowPos(f.h, above, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        Sleep(400);
+    }
+    CloseHandle(proc); return 0;
+}
+
+static void AutoRun() {
+    vector<HANDLE> v;
+    for (auto &c : g_auto) { HANDLE p = 0; Log(L"自动运行 %ls", c.c_str()); if (Run(c, 0, SW_SHOWNORMAL, &p) == (DWORD)-1 || !p) continue; if (HANDLE t = CreateThread(0, 0, SinkThread, p, 0, 0)) v.push_back(t); else CloseHandle(p); }
+    if (!v.empty()) WaitForMultipleObjects((DWORD)std::min<size_t>(v.size(), MAXIMUM_WAIT_OBJECTS), v.data(), TRUE, 4000);       // 先让挂件就位，再弹后面的窗口
+    for (auto h : v) CloseHandle(h);
 }
 
 // ---------------------------------------------------------------- 外置内容：<卷>:\JYPE\{Drivers,Tools,Startup.cmd}
@@ -319,14 +348,14 @@ static void InstallLinks(const vector<Image> &v) {
     wstring desk = KnownDir(CSIDL_DESKTOPDIRECTORY);
     for (auto &im : v) {
         wstring n = im.count > 1 ? L"Windows" : im.name; for (auto &c : n) if (wcschr(L"\\/:*?\"<>|", c)) c = L' ';
-        Link(desk + L"\\安装 " + n + L" (" + im.path.substr(0, 1) + L" 盘).lnk", L"X:\\JYPE\\jypeinit.exe", L"/install \"" + im.path + L"\"", L"X:\\Tools\\WinNTSetup\\WinNTSetup_x64.exe,0");
+        Link(desk + L"\\安装 " + n + L" (" + im.path.substr(0, 1) + L" 盘).lnk", L"X:\\JYPE\\jypeinit.exe", L"/install \"" + im.path + L"\"", wstring(WinNTSetup()) + L",0");
     }
 }
 
 // 打开 WinNTSetup 并填好安装源。它只会写 2011 签名的引导，所以装完由 afterinstall.cmd 按本机固件补写正确的引导
 static int Install(const wstring &path) {
     Image im; if (!ReadImage(path, im)) { MessageBoxW(0, (L"读不到系统镜像：\n" + path).c_str(), L"JYPE", MB_ICONERROR); return 1; }
-    wstring c = L"X:\\Tools\\WinNTSetup\\WinNTSetup_x64.exe NT6 -source:\"" + path + L"\""; if (im.count == 1) c += L" -wimindex:1";
+    wstring c = wstring(WinNTSetup()) + L" NT6 -source:\"" + path + L"\""; if (im.count == 1) c += L" -wimindex:1";
     wchar_t sp[8] = L"", wp[8] = L""; DWORD a = sizeof sp, b = sizeof wp;             // 刚由 jydisk 初始化过的硬盘，直接填好分区
     if (!RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\JYPE", L"SysPart", RRF_RT_REG_SZ, 0, sp, &a) && !RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\JYPE", L"WinPart", RRF_RT_REG_SZ, 0, wp, &b)
         && Exists(wstring(sp) + L":\\") && Exists(wstring(wp) + L":\\")) c += wstring(L" -syspart:") + sp + L": -tempdrive:" + wp + L":";
@@ -430,7 +459,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR args, int) {
     for (int fast = 0;;) {                                                       // 桌面退出就重新拉起
         HANDLE p = 0; DWORD t0 = GetTickCount();
         Run(L"X:\\Tools\\WinXShell\\WinXShell.exe -winpe", 0, SW_SHOWNORMAL, &p);
-        if (first) { first = false; Sleep(2500); if (g_splash) PostMessageW(g_splash, WM_CLOSE, 0, 0); Log(L"桌面已启动，开机 %.1f 秒", GetTickCount64() / 1000.0);
+        if (first) { first = false; Sleep(2500); if (g_splash) PostMessageW(g_splash, WM_CLOSE, 0, 0); Log(L"桌面已启动，开机 %.1f 秒", GetTickCount64() / 1000.0); AutoRun();
             // 从安装盘启动时直接打开安装界面（只是填好安装源，选分区和开始都由用户点）；有 Startup.cmd 则让它接管
             if (!StartupHook()) { Run(wstring(JYDISK) + L" /check", INFINITE, SW_SHOWNORMAL); for (auto &im : images) if (im.boot) { Install(im.path); break; } } }
         if (p) { WaitForSingleObject(p, INFINITE); CloseHandle(p); }

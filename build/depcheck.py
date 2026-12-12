@@ -32,7 +32,7 @@ def symbols(img, inst_files, tmp):
 
 
 def main():
-    from build import Wim, P, wipe
+    from build import A, Wim, P, wipe
     base, img = Wim(P('cache', 'Winre.wim')), Wim(P('out', 'boot.wim'))
     sysdll = lambda w, d: {os.path.basename(k) for k in w.files if re.match(rf'^/windows/{d}/[^/]+\.(dll|exe|drv|sys|ocx|cpl)$', k)}
     res = {}
@@ -40,9 +40,9 @@ def main():
     wipe(tmp)
     want = [f[0] for k, f in img.files.items() if not f[3] and re.match(r'^(/windows/(system32|syswow64)/([^/]+|wbem/[^/]+|drivers/[^/]+|dism/[^/]+)|/sources/recovery/[^/]+)\.(dll|exe|drv|sys|ocx|cpl|efi)$', k)]
     img.extract(want, tmp)
-    for arch, d in ((0x8664, 'system32'), (0x14c, 'syswow64')):
+    for arch, d in ((A['mach'], 'system32'), (0x14c, 'syswow64')):
         gone = sysdll(base, d) - sysdll(img, d)
-        for r, _, fs in [*os.walk(os.path.join(tmp, 'Windows', d)), *(os.walk(os.path.join(tmp, 'sources')) if arch == 0x8664 else ())]:
+        for r, _, fs in [*os.walk(os.path.join(tmp, 'Windows', d)), *(os.walk(os.path.join(tmp, 'sources')) if d == 'system32' else ())]:
             for f in fs:
                 x = imports(os.path.join(r, f))
                 if not x or x[0] != arch: continue

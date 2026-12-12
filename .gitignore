@@ -16,6 +16,8 @@ __pycache__/
 !/drivers/net/
 !/drivers/external/
 /drivers/*/*
+/tools-arm64/
+/drivers-arm64/
 !/drivers/*/.gitkeep
 
 # 系统镜像、安装包和虚拟磁盘

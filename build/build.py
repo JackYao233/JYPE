@@ -2,7 +2,8 @@
 
   python build\\build.py            完整构建（最大压缩）
   python build\\build.py --fast     调试用，不重新压缩基底
-产物在 out\\：boot.wim、JYPE.iso、usb\\（复制到 FAT32 U 盘即可启动）
+  python build\\build.py --arch arm64    构建 ARM64 版，配置在 config\\jype.arm64.toml，产物在 out\\arm64
+产物在 out\\：boot.wim、usb\\（复制到 FAT32 U 盘即可启动），纯 PE 的 ISO 是 out\\JYPE_x64.iso / JYPE_ARM64.iso
 """
 import argparse, fnmatch, hashlib, json, os, re, shutil, subprocess, sys, time, tomllib
 
@@ -11,7 +12,21 @@ sys.path.insert(0, os.path.join(ROOT, 'build'))
 from hive import Hive, apply_reg, SZ
 from pe import apiset_map, authenticode_hashes, closure
 
-P = lambda *a: os.path.join(ROOT, *a)
+# 架构差异集中在这里。--arch 在导入时就要确定，make_disc.py 和 depcheck.py 也靠它
+ARCHES = {
+    'x64': dict(inf='amd64', mach=0x8664, efi='bootx64', winfsp='winfsp-x64', bios=True, cfg='jype.toml', sub=(), drivers='drivers', tools=('tools',)),
+    'arm64': dict(inf='arm64', mach=0xaa64, efi='bootaa64', winfsp='winfsp-a64', bios=False, cfg='jype.arm64.toml', sub=('arm64',), drivers='drivers-arm64', tools=('tools', 'tools-arm64')),
+}
+ARCH = sys.argv[sys.argv.index('--arch') + 1] if '--arch' in sys.argv[:-1] else 'x64'
+if ARCH not in ARCHES: sys.exit(f'不支持的架构 {ARCH}，可用：{" ".join(ARCHES)}')
+A = ARCHES[ARCH]
+
+
+def P(*a):
+    """工程内的路径。ARM64 版的 cache / work / out 各自放在 arm64 子目录，不和 x64 版混在一起。"""
+    return os.path.join(ROOT, a[0], *A['sub'], *a[1:]) if a[0] in ('cache', 'work', 'out') else os.path.join(ROOT, *a)
+
+
 WIMLIB = P('build', 'bin', 'wimlib-imagex.exe')
 T0 = time.time()
 
@@ -54,7 +69,7 @@ def glob_rx(p):
 
 def lines(path):
     with open(path, encoding='utf-8-sig') as f:
-        return [s for s in (x.strip() for x in f) if s and not s.startswith('#')]
+        return [s.replace('{arch}', A['inf']) for s in (x.strip() for x in f) if s and not s.startswith('#')]
 
 
 class Wim:
@@ -117,10 +132,10 @@ def compile_prog(cfg, name, libs, includes=(), rc=None, extra=()):
     gxx = cfg['source']['gxx']; env = dict(os.environ, PATH=os.path.dirname(gxx) + os.pathsep + os.environ['PATH']); res = []
     if rc:
         res = [P('work', name + '.res.o')]
-        r = subprocess.run([os.path.join(os.path.dirname(gxx), 'windres.exe'), rc, res[0]], cwd=P('src'), env=env, capture_output=True, text=True)
+        r = subprocess.run([gxx.replace('g++.exe', 'windres.exe'), rc, res[0]], cwd=P('src'), env=env, capture_output=True, text=True)
         if r.returncode: sys.exit(r.stderr)
-    # 工具链的静态库是 UCRT 版，必须显式指定，否则默认链接 msvcrt 会缺符号
-    r = subprocess.run([gxx, '-Os', '-s', '-municode', '-mwindows', '-static', '-mcrtdll=ucrt', '-Wall', '-Wno-unknown-pragmas', '-Wno-multichar', '-Wno-misleading-indentation', '-Wno-parentheses',
+    # GCC 工具链的静态库是 UCRT 版，必须显式指定，否则默认链接 msvcrt 会缺符号。llvm-mingw 默认就是 UCRT，不认这个参数
+    r = subprocess.run([gxx, '-Os', '-s', '-municode', '-mwindows', '-static', *(['-mcrtdll=ucrt'] if ARCH == 'x64' else []), '-Wall', '-Wno-unknown-pragmas', '-Wno-multichar', '-Wno-misleading-indentation', '-Wno-parentheses',
                         '-DUNICODE', '-D_UNICODE', '-I', P('src'), src, *res, *extra, '-o', out, *['-l' + l for l in libs]], env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if r.returncode: sys.exit(r.stderr)
     if r.stderr.strip(): print(r.stderr)
@@ -132,7 +147,7 @@ def compile_init(cfg):
 
 
 def compile_disk(cfg):
-    return compile_prog(cfg, 'jydisk', ['ole32', 'oleaut32', 'uuid', 'shell32', 'advapi32', 'comctl32', 'gdi32'], rc='jydisk.rc', extra=[P('src', 'winfsp', 'winfsp-x64.lib')])
+    return compile_prog(cfg, 'jydisk', ['ole32', 'oleaut32', 'uuid', 'shell32', 'advapi32', 'comctl32', 'gdi32'], rc='jydisk.rc', extra=[P('src', 'winfsp', A['winfsp'] + '.lib')])
 
 
 def removal_list(wim):
@@ -171,6 +186,8 @@ def _parents(k):
 def windows_files(base, inst):
     """add_from_windows.txt -> 实际要补的文件列表，连同 mui / mun。"""
     names, skip, paths = lines(P('config', 'add_from_windows.txt')), [], []
+    extra = P('config', f'add_from_windows.{ARCH}.txt')
+    if os.path.exists(extra): names += lines(extra)
     for n in names:
         rep, n = n.startswith('='), n.lstrip('=')
         p = '/Windows/System32/' + n
@@ -206,7 +223,8 @@ def stage_wow64(base, inst):
     sxs = [f[0] for k, f in inst.files.items() if not f[3] and re.match(
         r'^/windows/winsxs/(manifests/)?x86_microsoft\.windows\.(common-controls|gdiplus|systemcompatible|isolationautomation|i\.\.utomation\.proxystub|c\.\.-controls\.resources_[^/]*_zh-cn)[_/.]?', k)
         and not re.match(r'^/windows/winsxs/[^/]+/[rf]/', k)]
-    core = [p for p in ('/Windows/System32/wow64.dll', '/Windows/System32/wow64win.dll', '/Windows/System32/wow64cpu.dll', '/Windows/System32/wow64con.dll', '/Windows/System32/wow64base.dll') if p in inst and p not in base]
+    core = [p for p in ('/Windows/System32/wow64.dll', '/Windows/System32/wow64win.dll', '/Windows/System32/wow64cpu.dll', '/Windows/System32/wow64con.dll', '/Windows/System32/wow64base.dll',
+                        '/Windows/System32/xtajit.dll', '/Windows/System32/xtajitse.dll') if p in inst and p not in base]      # 后两个是 ARM64 上模拟 x86 指令的
     inst.extract(mui + sxs + core, out)
     say(f'WOW64：{len(need)} 个文件' + (f'，系统里没有 {" ".join(sorted(miss))}' if miss else '') + (f'，补 64 位侧 {len(core)} 个' if core else ''))
     return sorted(need)
@@ -284,7 +302,8 @@ def edit_hives(base, inst, added, wow):
     merge_com(soft, win, added)
     merge_typelib(soft, win, added + wow)
     if wow: merge_com(soft, win, wow, r'Classes\WOW6432Node'); sync_sxs(soft, win)
-    for k in EXTRA_KEYS + (WOW_KEYS if wow else []):
+    # ARM64：告诉系统用 xtajit.dll 模拟 x86。x64 程序的模拟不用登记，WinRE 自带
+    for k in EXTRA_KEYS + (WOW_KEYS + ([r'Microsoft\Wow64'] if ARCH == 'arm64' else []) if wow else []):
         if win.exists(k): soft.copy_from(win, k)
     n = apply_reg(open(P('config', 'registry.reg'), encoding='utf-8-sig').read(),
                   {r'HKEY_LOCAL_MACHINE\SOFTWARE': soft, r'HKEY_LOCAL_MACHINE\SYSTEM': system, r'HKEY_USERS\.DEFAULT': default})
@@ -328,7 +347,7 @@ def stage_drivers(cfg, base, inst):
     """系统自带的网卡驱动原生并入 PE（文件 + 签名目录 + DRIVERS 数据库），开机由即插即用直接识别。
     第三方驱动放在 X:\\Drivers，由 jypeinit 按硬件加载。"""
     root = '/windows/system32/driverstore/filerepository/'
-    rx = re.compile('^' + re.escape(root) + r'([^/]+?)\.inf_amd64_[^/]+$')
+    rx = re.compile('^' + re.escape(root) + r'([^/]+?)\.inf_' + A['inf'] + r'_[^/]+$')
     pkgs = {m[1]: f[0] for k, f in inst.files.items() for m in [rx.match(k)] if m and f[3]}
     inbox = {m[1] for k in base.files for m in [rx.match(k)] if m}
     names = cfg['drivers']['inbox']
@@ -360,27 +379,31 @@ def stage_drivers(cfg, base, inst):
 
     skip = shutil.ignore_patterns('*.PNF', '.gitkeep')
     mirror(None, P('work', 'drivers'))
-    for s in ('storage', 'net'): shutil.copytree(P('drivers', s), P('work', 'drivers', s), ignore=skip)
+    for s in ('storage', 'net'):
+        if os.path.isdir(P(A['drivers'], s)): shutil.copytree(P(A['drivers'], s), P('work', 'drivers', s), ignore=skip)
     mirror(None, P('work', 'drivers_ext'))
-    if os.path.isdir(P('drivers', 'external')): shutil.copytree(P('drivers', 'external'), P('work', 'drivers_ext'), ignore=skip, dirs_exist_ok=True)
+    if os.path.isdir(P(A['drivers'], 'external')): shutil.copytree(P(A['drivers'], 'external'), P('work', 'drivers_ext'), ignore=skip, dirs_exist_ok=True)
     return hp[0]
 
 
 def stage_tools(cfg):
     dst = P('work', 'tools'); mirror(None, dst)
     ex, keep = [glob_rx(x) for x in cfg['tools']['exclude']], [glob_rx(x) for x in cfg['tools']['keep']]
-    for d, _, fs in os.walk(P('tools')):
-        for f in fs:
-            s = os.path.join(d, f); r = os.path.relpath(s, P('tools')); k = r.replace('\\', '/').lower()
-            if any(x.match(k) for x in ex) and not any(x.match(k) for x in keep): continue
-            t = os.path.join(dst, r); os.makedirs(os.path.dirname(t), exist_ok=True); shutil.copy2(s, t)
+    for top in A['tools']:                                    # 先放通用的，再用本架构的覆盖。排除规则只管通用目录
+        for d, _, fs in os.walk(P(top)):
+            for f in fs:
+                s = os.path.join(d, f); r = os.path.relpath(s, P(top)); k = r.replace('\\', '/').lower()
+                if top == 'tools' and any(x.match(k) for x in ex) and not any(x.match(k) for x in keep): continue
+                t = os.path.join(dst, r); os.makedirs(os.path.dirname(t), exist_ok=True); shutil.copy2(s, t)
 
 
 def check_inf_match(init):
     """让 jypeinit 自己解析一遍所有第三方 INF，保证每个都能解析出硬件 ID，否则启动时永远匹配不到。"""
     out = P('work', 'inf.txt'); bad = []
+    if ARCH != 'x64': init = os.path.join(ROOT, 'work', 'jypeinit.exe')       # 本机跑不了 ARM64 程序，借用 x64 版，解析代码是同一份
     for d in (P('work', 'drivers'), P('work', 'drivers_ext')):
         if not any(f.lower().endswith('.inf') for _, _, fs in os.walk(d) for f in fs): continue
+        if not os.path.exists(init): sys.exit('请先构建一次 x64 版，INF 自检要用到它的 jypeinit.exe')
         run([init, '--selftest', d, out]); got = {l.split('|')[0].lower() for l in lines(out)}
         bad += [os.path.join(r, f) for r, _, fs in os.walk(d) for f in fs if f.lower().endswith('.inf') and os.path.join(r, f).lower() not in got]
     if bad: sys.exit('以下驱动解析不出硬件 ID，启动时不会被加载：\n' + '\n'.join(bad))
@@ -443,21 +466,25 @@ def build_media(cfg):
     b, iso = os.path.join(ex, 'Windows', 'Boot'), P('cache', 'iso')
     new = os.path.join(b, 'EFI_EX', 'bootmgfw_EX.efi')
     if pe_signers(new) != [b'Windows UEFI CA 2023']: sys.exit('bootmgfw_EX.efi 不是 CA 2023 签名，停止')
-    for src, dst in ((new, 'efi/boot/bootx64.efi'), (os.path.join(b, 'EFI', 'bootmgfw.efi'), 'efi/boot/bootx64_ca2011.efi'),
+    for src, dst in ((new, f'efi/boot/{A["efi"]}.efi'), (os.path.join(b, 'EFI', 'bootmgfw.efi'), f'efi/boot/{A["efi"]}_ca2011.efi'),
                      (P(iso, 'bootmgr'), 'bootmgr'), (P(iso, 'bootmgr.efi'), 'bootmgr.efi'), (P(iso, 'boot/boot.sdi'), 'boot/boot.sdi'),
                      (P(iso, 'boot/bcd'), 'boot/bcd'), (P(iso, 'boot/resources/bootres.dll'), 'boot/resources/bootres.dll'),
                      (P(iso, 'efi/microsoft/boot/bcd'), 'efi/microsoft/boot/bcd'), (P(iso, 'efi/microsoft/boot/boot.stl'), 'efi/microsoft/boot/boot.stl'),
                      (P(iso, 'efi/microsoft/boot/winsipolicy.p7b'), 'efi/microsoft/boot/winsipolicy.p7b'),
                      (P(iso, 'efi/microsoft/boot/resources/bootres.dll'), 'efi/microsoft/boot/resources/bootres.dll'),
                      (P('out', 'boot.wim'), 'sources/boot.wim')):
+        if not A['bios'] and not os.path.exists(src): say('安装盘里没有，跳过：', dst); continue       # ARM64 没有传统 BIOS 启动文件
         t = os.path.join(m, dst); os.makedirs(os.path.dirname(t), exist_ok=True); shutil.copy2(src, t)
     shutil.copytree(P(iso, 'efi/microsoft/boot/cipolicies'), os.path.join(m, 'efi/microsoft/boot/cipolicies'))
     for f in FONTS:
         e = os.path.join(b, 'Fonts_EX', f + '_EX.ttf')
+        if not os.path.exists(e): e = P(iso, 'efi/microsoft/boot/fonts', f + '.ttf')        # ARM64 的 WinRE 没有窄体字体的 EX 版
         for d in ('efi/microsoft/boot/fonts', 'boot/fonts'):
             t = os.path.join(m, d, f + '.ttf'); os.makedirs(os.path.dirname(t), exist_ok=True); shutil.copy2(e, t)
     for s in ('boot/bcd', 'efi/microsoft/boot/bcd'):          # 启动项标题改成 JYPE
-        p = os.path.join(m, s); os.chmod(p, 0o666); h = Hive(p)
+        p = os.path.join(m, s)
+        if not os.path.exists(p): continue
+        os.chmod(p, 0o666); h = Hive(p)
         for g in h.subkeys('Objects'):
             k = rf'Objects\{g}\Elements\12000004'
             if 'Setup' in (h.get(k, 'Element') or ''): h.set(k, 'Element', SZ, 'JYPE')
@@ -466,14 +493,15 @@ def build_media(cfg):
     if os.path.isdir(P('usb')): shutil.copytree(P('usb'), m, dirs_exist_ok=True)
 
     efisys = os.path.join(b, 'DVD_EX', 'EFI', 'en-US', 'efisys_noprompt_EX.bin')
-    out = run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', P('build', 'mkiso.ps1'), '-Source', m, '-Output', P('out', 'JYPE.iso'),
-               '-EfiBoot', efisys, '-BiosBoot', P(iso, 'boot/etfsboot.com'), '-Label', cfg['image']['label']])
+    iso_out = os.path.join(ROOT, 'out', f'JYPE_{ARCH.upper() if ARCH == "arm64" else ARCH}.iso')     # 两个架构的纯 PE 都放在 out\\ 下，名字带架构
+    out = run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', P('build', 'mkiso.ps1'), '-Source', m, '-Output', iso_out,
+               '-EfiBoot', efisys, *(['-BiosBoot', P(iso, 'boot/etfsboot.com')] if A['bios'] else []), '-Label', cfg['image']['label']])
     say('ISO', out.decode('gbk', 'replace').strip())
 
 
 def main():
-    a = argparse.ArgumentParser(); a.add_argument('--fast', action='store_true'); a.add_argument('--media-only', action='store_true'); a = a.parse_args()
-    cfg = tomllib.load(open(P('config', 'jype.toml'), 'rb'))
+    a = argparse.ArgumentParser(); a.add_argument('--fast', action='store_true'); a.add_argument('--media-only', action='store_true'); a.add_argument('--arch', default='x64', choices=list(ARCHES)); a = a.parse_args()
+    cfg = tomllib.load(open(P('config', A['cfg']), 'rb'))
     for d in ('work', 'out'): os.makedirs(P(d), exist_ok=True)
     prepare_sources(cfg)
     if not a.media_only: build_wim(cfg, a.fast)
