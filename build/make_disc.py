@@ -2,12 +2,13 @@
 
   python build\\make_disc.py <安装盘.iso> [输出.iso] [--noprompt] [--arch arm64]
 
-替换的内容：sources\\boot.wim、UEFI 第一阶段启动文件（换成 CA 2023 签名）、BCD 和启动字体。
+替换的内容：sources\\boot.wim、UEFI 第一阶段启动文件（换成 CA 2023 签名）、BCD（显示启动菜单，“工具”里有 Windows 内存诊断）、
+启动字体，光盘和根目录都加了 UEFI Shell（关掉安全启动后从主板的“从文件启动”运行）。
 install.wim、setup.exe 等其余文件原样保留。--noprompt 去掉“按任意键从光盘启动”的提示。
 """
 import argparse, os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build import A, ARCHES, P, run, say, wipe, pe_signers, tomllib
+from build import A, ARCHES, P, run, say, wipe, pe_signers, tomllib, efi_boot_image
 
 
 def label(iso):
@@ -40,6 +41,7 @@ def main():
     if pe_signers(os.path.join(tmp, 'efi', 'boot', A['efi'] + '.efi')) != [b'Windows UEFI CA 2023']: sys.exit(A['efi'] + '.efi 不是 CA 2023 签名，停止')
     say('已替换 boot.wim 和启动文件，正在生成 ISO')
     efi = P('work', 'bootex', 'Windows', 'Boot', 'DVD_EX', 'EFI', 'en-US', 'efisys_noprompt_EX.bin' if a.noprompt else 'efisys_EX.bin')
+    efi = efi_boot_image(efi, P('work', 'efisys_disc.bin'), cfg)            # 加 UEFI Shell，同纯 PE 的 ISO
     # install.wim 超过 4 GB，只能用纯 UDF
     r = run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', P('build', 'mkiso.ps1'), '-Source', tmp, '-Output', out, '-FileSystems', '4',
              '-EfiBoot', efi, *(['-BiosBoot', P('cache', 'iso', 'boot', 'etfsboot.com')] if A['bios'] else []), '-Label', label(src)])

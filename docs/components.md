@@ -10,6 +10,23 @@
 |---|---|---|
 | `wimlib-imagex.exe`、`libwim-15.dll` **必需** | 1.13.3-BETA1 | <https://wimlib.net> |
 
+## UEFI Shell：`cache\dl\efishell\`（可选）
+
+放进安装盘、纯 PE 的 ISO 和 U 盘，关掉 Secure Boot 后从主板的“从文件启动”运行，用法见 [README](../README.md#启动菜单和-uefi-工具)。没有的话构建照常，只是不带 Shell。
+
+| 文件 | 版本 | 来源 |
+|---|---|---|
+| `shellx64.efi`（x64 版用） | 26H2 | [pbatard/UEFI-Shell](https://github.com/pbatard/UEFI-Shell/releases/tag/26H2)：用 EDK2 官方源码编译的 UEFI Shell 2.2 |
+| `shellaa64.efi`（ARM64 版用） | 26H2 | 同上 |
+
+```text
+SHA-256
+4922d9885ac92d8ab58e5da4eb8ad6cbfbe651ea9cdc03a1ba67355e5ede83b1  shellx64.efi
+ce22900f22bce4e31edc26adc7bdb7608ece852d24370a9cf4095e4a2be5aa9e  shellaa64.efi
+```
+
+启动菜单里的 Windows 内存诊断来自安装盘本身，不用准备。
+
 ## PE 里的工具：`tools\`
 
 `tools\` 对应 PE 里的 `X:\Tools`。不需要的文件由 `config\jype.toml` 的 `exclude` 排除。
@@ -158,6 +175,10 @@ bdf59280b7c3643520ecb59497068d4ac1acf0617b4278eb97c81e7d34484ceb  winfsp-a64.sys
 
 `build\vmtest_arm.py` 用到的 [QEMU](https://qemu.weilnetz.de/w64/) 只用于测试，路径用环境变量 `JYPE_QEMU` 指定。
 
+## 2003 版
+
+2003 版要准备的文件和来源见 [2003.md](2003.md#从源码构建)。
+
 ## 开源组件的许可
 
 | 组件 | 许可 | 来源 |
@@ -168,5 +189,10 @@ bdf59280b7c3643520ecb59497068d4ac1acf0617b4278eb97c81e7d34484ceb  winfsp-a64.sys
 | wimlib 1.13.3 | GPL-3.0 或 LGPL-3.0 | <https://wimlib.net> |
 | Explorer++ | GPL-3.0 | <https://github.com/derceg/explorerplusplus> |
 | WinXShell（外壳部分） | LGPL-2.1 | <https://github.com/slorelee/PExplorer> |
+| UEFI Shell（EDK2） | BSD-2-Clause-Patent | <https://github.com/tianocore/edk2> |
+| SYSLINUX 6.03（2003 版的启动菜单） | GPL-2.0 | <https://www.syslinux.org> |
+| TestDisk / PhotoRec 7.0（2003 版） | GPL-2.0 或更新版本 | <https://www.cgsecurity.org> |
+| NTPWEdit 0.7（2003 版） | GPL-2.0 | <http://www.cdslow.org.ru/en/ntpwedit/> |
+| CrystalDiskInfo 9.9.5（2003 版） | MIT | <https://crystalmark.info> |
 
 其余工具是免费软件或商业软件，分发构建好的镜像之前，请先确认它们各自的条款。

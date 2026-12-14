@@ -2,6 +2,8 @@
 
 一个用来安装定制版 Windows 的 PE，直接替换安装盘里的 `sources\boot.wim`，有 x64 和 ARM64 两个版本。以 Windows 11 26300 自带的 WinRE 为基底构建，支持 Windows UEFI CA 2023 签名的新 Secure Boot。
 
+另有一个给老电脑用的 [2003 版](docs/2003.md)，以 Windows Server 2003 为基底，只能自己构建。
+
 | 新硬盘自动初始化 | 安装源和分区自动填好 | 只读打开 Linux、macOS 分区 |
 |---|---|---|
 | ![初始化新硬盘](docs/images/new-disk.png) | ![WinNTSetup](docs/images/winntsetup.png) | ![Linux 和 macOS 分区](docs/images/linux-macos.png) |
@@ -79,6 +81,18 @@ PE 启动时扫描每个盘的 `\JYPE` 目录，启动盘优先：
 start "" "%JYPE_ROOT%\Installer\Setup.exe"
 ```
 
+## 启动菜单和 UEFI 工具
+
+用 `make_disc.py` 生成的安装盘和纯 PE 的 ISO（x64 版），开机先显示 5 秒 Windows 启动管理器菜单，然后进 PE。菜单是英文的。
+
+- **内存测试**：在菜单里按 Tab 切到“Tools”，选 **Windows Memory Diagnostic**。这是 Windows 自带、微软签名的程序，开着 Secure Boot 也能用。测完会自动重启，结果在 PE 里看不到，但测试中发现错误会直接显示在屏幕上。
+- **UEFI Shell**：没有微软签名，**只能关掉 Secure Boot 后使用**。开机进主板自己的启动菜单，选“从文件启动”（Boot from a file），或 AMI 主板的“Launch EFI Shell from filesystem device”：
+  - U 盘：根目录的 `shellx64.efi`，ARM64 版是 `shellaa64.efi`；
+  - 光盘：选卷标为 `EFISECTOR` 的卷，里面的 `SHELLX64.EFI`，ARM64 版是 `SHELLA64.EFI`。
+- ARM64 安装盘没有内存诊断，所以 ARM64 版不显示这个菜单。
+
+Windows 启动管理器只能启动微软签名的程序，所以 UEFI Shell 不在这个菜单里。
+
 ## Secure Boot
 
 构建后 `out\usb` 里有两个启动文件：
@@ -98,6 +112,10 @@ start "" "%JYPE_ROOT%\Installer\Setup.exe"
 - **没有的工具**：传统 BIOS 引导修复，ARM64 上用不到。
 - **网卡**：ARM64 的 Windows 没有自带 Wi-Fi 驱动。内置的只有 Realtek、ASIX 的 USB / 2.5G 有线网卡和 USB 网络共享。其他网卡把 ARM64 驱动放进 U 盘的 `\JYPE\Drivers`。安装系统本身不需要网络。
 - **启动文件**：`efi\boot\bootaa64.efi` 是 2023 签名，`bootaa64_ca2011.efi` 是备用的 2011 签名。
+
+## 老电脑版（2003）
+
+给奔腾 4 及更老、只有传统 BIOS 的电脑用，以 Windows Server 2003 R2 SP2 为基底，可以刻成光盘或做成 U 盘，有 DOS 版 Ghost 启动菜单、网络、TestDisk 等工具。初代奔腾、128 MB 内存就能运行。里面有 Windows Server 2003 和需要自备授权的软件，**本项目不发布它的镜像**，构建方法和限制见 [docs/2003.md](docs/2003.md)。
 
 ## 从源码构建
 
@@ -192,12 +210,12 @@ python build\vmtest.py stop
 ## 目录结构
 
 ```text
-build\      构建、制盘、依赖检查和虚拟机测试脚本
-config\     构建配置：精简列表、补充文件、注册表、快捷方式
+build\      构建、制盘、依赖检查和虚拟机测试脚本；build_2003.py 等是 2003 版的
+config\     构建配置：精简列表、补充文件、注册表、快捷方式；nt5\ 是 2003 版的
 docs\       第三方组件清单和截图
 drivers\    第三方驱动（自行准备）
 overlay\    直接覆盖到镜像里的文件：引导脚本、壁纸
-src\        jypeinit（启动流程）和 jydisk（磁盘初始化、外部分区）的源码
+src\        jypeinit（启动流程）和 jydisk（磁盘初始化、外部分区）的源码；nt5\ 是 2003 版的
 tools\      第三方工具（自行准备）
 tools-arm64\、drivers-arm64\   ARM64 版专用的工具和驱动（自行准备）
 ```
@@ -212,6 +230,8 @@ tools-arm64\、drivers-arm64\   ARM64 版专用的工具和驱动（自行准备
 - ARM64 版：在 QEMU 模拟的 ARM64 电脑里测试过启动、硬盘初始化、各个工具、HFS+ / APFS / Btrfs 挂载。从空硬盘安装 Windows 11 能完成并从硬盘启动，但模拟器太慢，只等到首次设置之前的“准备就绪”。网卡和 Secure Boot 没有测试。
 - 未测试：Intel VMD / VROC、AMD RAID 和 Wi-Fi 驱动在真实硬件上的表现。
 - 没有内置 MediaTek Wi-Fi 和 Realtek 8852 系列驱动，需要时放进 `\JYPE\Drivers`。
+- 启动菜单、Windows 内存诊断和 UEFI Shell：在 VMware 里测试过（Secure Boot 开和关），ARM64 版的 UEFI Shell 只核对了文件，没有实际启动。
+- 2003 版：见 [docs/2003.md](docs/2003.md#已知限制)。
 
 ## 排查问题
 

@@ -5,7 +5,7 @@
   python build\\build.py --arch arm64    构建 ARM64 版，配置在 config\\jype.arm64.toml，产物在 out\\arm64
 产物在 out\\：boot.wim、usb\\（复制到 FAT32 U 盘即可启动），纯 PE 的 ISO 是 out\\JYPE_x64.iso / JYPE_ARM64.iso
 """
-import argparse, fnmatch, hashlib, json, os, re, shutil, subprocess, sys, time, tomllib
+import argparse, fnmatch, hashlib, json, os, re, shutil, struct, subprocess, sys, time, tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'build'))
@@ -455,7 +455,34 @@ def build_wim(cfg, fast):
     return Wim(out)
 
 
+EFI_SHELL_SHA = {'shellx64.efi': '4922d9885ac92d8ab58e5da4eb8ad6cbfbe651ea9cdc03a1ba67355e5ede83b1',
+                 'shellaa64.efi': 'ce22900f22bce4e31edc26adc7bdb7608ece852d24370a9cf4095e4a2be5aa9e'}
 FONTS = ('chs_boot', 'wgl4_boot', 'msyh_boot', 'msyhn_boot', 'segmono_boot', 'segoe_slboot', 'segoen_slboot')
+
+
+def efi_shell():
+    """本架构的 UEFI Shell：(文件名, 路径)，核对 SHA-256。没下载时返回 (文件名, None)，构建照常，只是不带 Shell"""
+    shell = A['efi'].replace('boot', 'shell') + '.efi'                         # shellx64.efi / shellaa64.efi
+    sp = os.path.join(ROOT, 'cache', 'dl', 'efishell', shell)                  # 下载目录两个架构共用，不走 P()（ARM64 下 P 会指到 cache\\arm64）
+    if not os.path.exists(sp): say('没有', sp, '，不带 UEFI Shell'); return shell, None
+    if hashlib.sha256(open(sp, 'rb').read()).hexdigest() != EFI_SHELL_SHA[shell]: sys.exit(f'{sp} 的 SHA-256 不对')
+    return shell, sp
+
+
+def efi_boot_image(src, out, cfg):
+    """光盘的 UEFI 引导映像（El Torito，FAT12）里再放一份 UEFI Shell：主板“从文件启动”只看得到这个映像，看不到光盘上的文件。
+    微软的映像是 1.44 MB、只剩 330 KB，放不下，按 2.88 MB 软盘格式重做（fat12img）；里面的光盘引导程序原样取出，字节不变。
+    纯 PE 的 ISO 和安装盘（make_disc.py，有“按任意键”提示和无提示两种）共用"""
+    from fat12img import make as make_fat12
+    shell, sp = efi_shell()
+    if not sp: return src                                                    # 没有 Shell 就用微软原来的映像
+    tmp = P('work', 'efisys_src'); mirror(None, tmp)
+    run([cfg['source']['seven_zip'], 'x', src, '-o' + tmp, '-y'])
+    loader = os.path.join(tmp, 'EFI', 'BOOT', A['efi'].upper() + '.EFI')
+    if pe_signers(loader) != [b'Windows UEFI CA 2023']: sys.exit(f'{loader} 不是 CA 2023 签名，停止')
+    name = shell.upper().replace('SHELLAA64', 'SHELLA64')                     # FAT12 映像只写 8.3 短名，SHELLAA64 超长
+    make_fat12(out, {f'EFI/BOOT/{A["efi"].upper()}.EFI': open(loader, 'rb').read(), name: open(sp, 'rb').read()})
+    return out
 
 
 def build_media(cfg):
@@ -471,11 +498,18 @@ def build_media(cfg):
                      (P(iso, 'boot/bcd'), 'boot/bcd'), (P(iso, 'boot/resources/bootres.dll'), 'boot/resources/bootres.dll'),
                      (P(iso, 'efi/microsoft/boot/bcd'), 'efi/microsoft/boot/bcd'), (P(iso, 'efi/microsoft/boot/boot.stl'), 'efi/microsoft/boot/boot.stl'),
                      (P(iso, 'efi/microsoft/boot/winsipolicy.p7b'), 'efi/microsoft/boot/winsipolicy.p7b'),
+                     # Windows 内存诊断（微软签名，安全启动下也能运行）：安装盘的 BCD 本来就把它列在启动管理器的“工具”里，但文件没带过来
+                     (P(iso, 'efi/microsoft/boot/memtest.efi'), 'efi/microsoft/boot/memtest.efi'), (P(iso, 'boot/memtest.exe'), 'boot/memtest.exe'),
                      (P(iso, 'efi/microsoft/boot/resources/bootres.dll'), 'efi/microsoft/boot/resources/bootres.dll'),
                      (P('out', 'boot.wim'), 'sources/boot.wim')):
         if not A['bios'] and not os.path.exists(src): say('安装盘里没有，跳过：', dst); continue       # ARM64 没有传统 BIOS 启动文件
         t = os.path.join(m, dst); os.makedirs(os.path.dirname(t), exist_ok=True); shutil.copy2(src, t)
     shutil.copytree(P(iso, 'efi/microsoft/boot/cipolicies'), os.path.join(m, 'efi/microsoft/boot/cipolicies'))
+    # UEFI Shell（pbatard/UEFI-Shell 26H2，EDK2 官方源码编译，BSD 许可，SHA-256 与发布页一致）。没有微软签名：只能关掉安全启动后，
+    # 从主板自己的启动菜单（“Launch EFI Shell from filesystem device”“从文件启动”）运行；这类菜单会在 U 盘根目录找 shellx64.efi。
+    # Windows 启动管理器不能接力启动非微软程序，所以不进 BCD 菜单
+    shell, sp = efi_shell()
+    if sp: shutil.copy2(sp, os.path.join(m, shell))
     for f in FONTS:
         e = os.path.join(b, 'Fonts_EX', f + '_EX.ttf')
         if not os.path.exists(e): e = P(iso, 'efi/microsoft/boot/fonts', f + '.ttf')        # ARM64 的 WinRE 没有窄体字体的 EX 版
@@ -488,11 +522,21 @@ def build_media(cfg):
         for g in h.subkeys('Objects'):
             k = rf'Objects\{g}\Elements\12000004'
             if 'Setup' in (h.get(k, 'Element') or ''): h.set(k, 'Element', SZ, 'JYPE')
+        if os.path.exists(os.path.join(m, 'efi/microsoft/boot/memtest.efi')):   # ARM64 安装盘没有内存诊断，也就不必多等这 5 秒
+            # 启动管理器显示菜单（只有一个启动项时默认不显示，“工具”里的内存诊断也就进不去），倒计时从 30 秒改成 5 秒；
+            # 菜单里按 Tab 切到“工具”选 Windows 内存诊断
+            bm = r'Objects\{9dea862c-5cdd-4e70-acc1-f32b344d4795}\Elements'
+            h.set(bm + r'\26000020', 'Element', 3, b'\x01')                       # displaybootmenu = yes（REG_BINARY）
+            h.set(bm + r'\25000004', 'Element', 3, struct.pack('<Q', 5))           # timeout = 5 秒
+            for g in h.subkeys('Objects'):                                         # 启动菜单样式改成 Legacy（文本菜单）：Standard（图形）样式下
+                if h.get(rf'Objects\{g}\Elements\250000c2', 'Element') is not None:   # 只有一个启动项时启动管理器根本不显示菜单
+                    h.set(rf'Objects\{g}\Elements\250000c2', 'Element', 3, struct.pack('<Q', 0))
         h.save()
     shutil.copytree(P('work', 'drivers_ext'), os.path.join(m, 'JYPE', 'Drivers'))
     if os.path.isdir(P('usb')): shutil.copytree(P('usb'), m, dirs_exist_ok=True)
 
     efisys = os.path.join(b, 'DVD_EX', 'EFI', 'en-US', 'efisys_noprompt_EX.bin')
+    efisys = efi_boot_image(efisys, P('work', 'efisys_jype.bin'), cfg)
     iso_out = os.path.join(ROOT, 'out', f'JYPE_{ARCH.upper() if ARCH == "arm64" else ARCH}.iso')     # 两个架构的纯 PE 都放在 out\\ 下，名字带架构
     out = run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', P('build', 'mkiso.ps1'), '-Source', m, '-Output', iso_out,
                '-EfiBoot', efisys, *(['-BiosBoot', P(iso, 'boot/etfsboot.com')] if A['bios'] else []), '-Label', cfg['image']['label']])

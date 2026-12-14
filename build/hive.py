@@ -5,7 +5,7 @@ from ctypes import wintypes as w
 _o = ctypes.WinDLL(os.path.join(os.environ['SystemRoot'], 'System32', 'offreg.dll'))
 H, PH, DW, PDW, LP = ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), w.DWORD, ctypes.POINTER(w.DWORD), w.LPCWSTR
 for _n, _a in {
-    'OROpenHive': [LP, PH], 'ORSaveHive': [H, LP, DW, DW], 'ORCloseHive': [H],
+    'OROpenHive': [LP, PH], 'ORSaveHive': [H, LP, DW, DW], 'ORCloseHive': [H], 'ORCreateHive': [PH],
     'OROpenKey': [H, LP, PH], 'ORCreateKey': [H, LP, LP, DW, H, PH, PDW], 'ORCloseKey': [H],
     'ORDeleteKey': [H, LP], 'ORDeleteValue': [H, LP],
     'ORSetValue': [H, LP, DW, ctypes.c_char_p, DW],
@@ -27,12 +27,20 @@ class Hive:
         if rc:
             raise OSError(rc, f'offreg 错误 {rc}: {what}')
 
-    def save(self, path=None):
+    @classmethod
+    def new(cls, path):
+        """新建空 hive，save() 时写到 path。"""
+        self = cls.__new__(cls); self.path, self.h = path, H()
+        self._ck(_o.ORCreateHive(ctypes.byref(self.h)), path)
+        return self
+
+    def save(self, path=None, ver=(10, 0)):
+        """ver 是目标系统版本，2003 用 (5, 2)，写出的是 NT5 认得的 1.5 格式"""
         path = path or self.path
         tmp = path + '.new'
         if os.path.exists(tmp):
             os.remove(tmp)
-        self._ck(_o.ORSaveHive(self.h, tmp, 10, 0), tmp)
+        self._ck(_o.ORSaveHive(self.h, tmp, ver[0], ver[1]), tmp)
         _o.ORCloseHive(self.h)
         os.replace(tmp, path)
 

@@ -28,3 +28,8 @@ __pycache__/
 *.vmdk
 *.msi
 *.cab
+
+# 2003 版自备的商业软件（见 docs/2003.md），不能放进仓库
+/SymantecGhost*.zip
+/powerquest-*.iso
+/Ghost.iso
